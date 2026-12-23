@@ -1,5 +1,5 @@
 // Sesión y usuarios de DEMOSTRACIÓN. No son cuentas del software real: ni nombres,
-// ni contraseñas, ni hashes vienen del repo. PIN de todas las cuentas: 1234 (visible en Login).
+// ni contraseñas, ni hashes vienen del repo. PIN de todas las cuentas: 1234.
 // Roles reales del software (auth/roles.py): admin, ingeniero, tecnico.
 import { leer, guardar } from './almacen.js';
 import { emit } from './eventos.js';
@@ -10,6 +10,7 @@ const USUARIOS_BASE = [
   { usuario: 'admin', nombre: 'Admin demo', rol: 'admin', activo: true, sistema: true },
   { usuario: 'ingeniero', nombre: 'Ingeniero demo', rol: 'ingeniero', activo: true, sistema: true },
   { usuario: 'tecnico', nombre: 'Técnico demo', rol: 'tecnico', activo: true, sistema: false },
+  { usuario: 'Cubides', nombre: 'Cubides', rol: 'ingeniero', activo: true, sistema: true },
 ];
 
 /** Operadores (Opciones › Usuarios › Operadores; se piden al iniciar un ciclo sin sesión, T30-01). */
@@ -20,7 +21,12 @@ const OPERADORES_BASE = [
 
 let actual = null;   // {usuario, nombre, rol}
 
-export function usuarios() { return leer('usuarios', USUARIOS_BASE); }
+export function usuarios() {
+  const lista = leer('usuarios', USUARIOS_BASE);
+  // Una lista guardada por una versión anterior no trae las cuentas de fábrica nuevas
+  const hay = new Set(lista.map((u) => u.usuario.toLowerCase()));
+  return [...lista, ...USUARIOS_BASE.filter((u) => !hay.has(u.usuario.toLowerCase()))];
+}
 export function guardarUsuarios(lista) { guardar('usuarios', lista); emit('sesion', actual); }
 export function operadores() { return leer('operadores', OPERADORES_BASE); }
 export function guardarOperadores(lista) { guardar('operadores', lista); }

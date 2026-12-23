@@ -131,14 +131,12 @@ html[data-orient="h"][data-tam="s"] .mn-encabezado { padding-top: 0.25rem; paddi
 .ss-mensaje { width: 100%; text-align: center; font: 500 var(--t-s)/1.35 var(--familia); color: var(--c-peligro-texto); }
 .ss-enlace { padding: 0 var(--e-3); font: 400 clamp(var(--t-s), 1.85vmin, 1.4rem)/1.25 var(--familia); color: var(--c-accion-primario-texto); }
 .ss-ayuda { width: 100%; text-align: center; font: 400 var(--t-s)/1.4 var(--familia); color: var(--c-texto-secundario); }
-.ss-demo { margin-top: auto; padding-top: var(--e-5); text-align: center; font: 500 var(--t-s)/1.35 var(--familia); color: var(--c-texto-guia); letter-spacing: 0.02em; }
 /* horizontal: identidad a la izquierda y formulario a la derecha */
 html[data-orient="h"] .ss-desplazable { padding: clamp(0.75rem, 3vmin, 3rem) clamp(1rem, 4vw, 4rem) var(--e-3); }
 html[data-orient="h"] .ss-grilla { flex-direction: row; align-items: center; justify-content: center; gap: clamp(1.5rem, 6vw, 6rem); margin-block: auto; }
 html[data-orient="h"] .ss-ident { flex: 0 1 40%; max-width: 26rem; }
 html[data-orient="h"] .ss-avatar { width: clamp(4rem, min(30vmin, calc(var(--vh) * 0.3)), 21rem); }
 html[data-orient="h"] .ss-formulario { flex: 1 1 30rem; max-width: 36rem; }
-html[data-orient="h"] .ss-demo { padding-top: var(--e-3); }
 /* celular horizontal con el teclado abierto: sin barras, para que el campo editado quepa sobre el teclado */
 html.teclado-abierto[data-orient="h"][data-tam="s"] .ss-raiz > .mn-barra-sup,
 html.teclado-abierto[data-orient="h"][data-tam="s"] .ss-raiz .mn-pie { display: none; }
