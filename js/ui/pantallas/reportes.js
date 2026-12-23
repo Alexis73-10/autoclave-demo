@@ -89,9 +89,10 @@ export function crear() {
     cuerpo.classList.toggle('con-detalle', !!estado.ciclo);
     if (!estado.ciclo) { detalle.classList.add('oculto'); detalle.replaceChildren(); return; }
     const r = estado.ciclo;
-    const volver = crearBotonPildora({ texto: `‹  ${t('reportes.volver_resumen')}`, alPulsar: () => { estado.ciclo = null; pintarDetalle(); } });
+    const cerrarDetalle = () => { estado.ciclo = null; pintarDetalle(); };
+    const volver = crearBotonPildora({ texto: `‹  ${t('reportes.volver_resumen')}`, alPulsar: cerrarDetalle });
     volver.el.classList.add('mn-volver');
-    const d = crearDetalleCiclo({ registro: r, alVerTirilla: verTirilla });
+    const d = crearDetalleCiclo({ registro: r, alVerTirilla: verTirilla, alCerrar: cerrarDetalle });
     limpiezaDetalle = d.destruir;
     detalle.replaceChildren(h('div', { class: 'rp-detalle-cab' }, volver.el,
       h('div', { class: 'rp-detalle-tit', text: `${t('menu.ciclo_titulo')} ${r.numero}` })), d.el);
