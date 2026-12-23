@@ -627,7 +627,7 @@ html[data-orient="h"][data-tam="s"] .fc-vf-tarjeta { height: var(--fc-alto-modal
 .fc-fac-meta { font: 400 max(var(--t-xs), calc(19 * var(--fc-u)))/1.3 var(--familia); color: var(--c-texto-guia); }
 
 /* ---------- Tirilla ---------- */
-.fc-tirilla { --fc-tir-f: clamp(var(--t-xs), calc((var(--vw, 100vw) - 2 * var(--fc-m) - 1.5rem) / 16.6), 2.25rem); }
+.fc-tirilla { --fc-tir-f: clamp(var(--t-xs), calc((var(--vw, 100vw) - 2 * var(--fc-m) - 1.5rem) / 21.6), 1.9rem); }
 html[data-orient="h"] .fc-tirilla { --fc-tir-f: clamp(var(--t-xs), calc(var(--vh, 100vh) / 21), 1.75rem); }
 .fc-tir-titulo { flex: none; text-align: center; font: 600 max(var(--t-l), calc(39 * var(--fc-u)))/1.2 var(--familia); color: var(--c-texto-sobre-accion);
   padding: max(0.6rem, calc(50 * var(--fc-u))) var(--fc-m) max(0.5rem, calc(26 * var(--fc-u))); }
@@ -775,3 +775,9 @@ html[data-orient="h"][data-tam="s"] .fc-pc-col:nth-child(n+4) { border-top: 2px 
   html[data-orient="h"][data-tam="s"] .fc-preciclo .fc-pre-acciones { grid-template-columns: 1fr 1fr; grid-template-areas: "puerta carga" "desl desl";
     row-gap: 0.35rem; }
 }
+
+/* Preciclo sin botón Carga (el programa no exige registrarla): puerta y deslizador se reparten el
+   ancho. !important: gana a las variantes por orientación y tamaño de arriba. */
+.fc-pre-acciones.sin-carga { grid-template-columns: 1fr 1.6fr !important; grid-template-areas: "puerta desl" !important; }
+html[data-tam="s"][data-orient="v"] .fc-pre-acciones.sin-carga { grid-template-columns: 1fr !important; grid-template-areas: "puerta" "desl" !important; }
+.fc-boton-carga.falta { color: var(--c-advertencia-texto); border-color: currentColor; }

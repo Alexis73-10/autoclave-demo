@@ -12,6 +12,7 @@ import { on } from '../../core/eventos.js';
 import * as router from '../../core/router.js';
 import { haySesion, usuarioActual, operadores } from '../../core/sesion.js';
 import { sim } from '../../sim/motor.js';
+import { valor } from '../../sim/programas.js';
 import { abrirConfiguracion } from '../../app.js';
 import { iconoPuerta, textosAlarma, encajarTodo, fijarTexto } from '../componentes/_ciclo_util.js';
 import { crearFondo, crearEncabezado, crearTarjetaCiclo, crearTarjetaParametros, crearBarraInferior,
@@ -23,7 +24,10 @@ import { abrirDetalleAlarma } from '../componentes/ventana_detalle_alarma.js';
 import { abrirSelectorPrograma, motivoNoTocable } from '../componentes/selector_programa.js';
 import { crearDeslizador } from '../componentes/deslizador.js';
 import { abrirModalOperador } from '../componentes/modal_operador.js';
-import { abrirVentanaCarga, resumenCarga } from '../componentes/ventana_carga.js';
+import { abrirVentanaCarga, resumenCarga, cargaActual, cargaCompleta, vaciarCarga } from '../componentes/ventana_carga.js';
+
+/** En error de posición la puerta solo acepta cerrar, así que el botón ofrece CERRAR. */
+const ofreceCerrar = (st) => st === 'ABIERTA' || st === 'ABRIENDO' || st === 'ERROR';
 
 export function crear() {
   instalarSonidos();
@@ -56,17 +60,18 @@ export function crear() {
   let puertaAbierta = null;
   bPuerta.addEventListener('click', () => {
     const st = sim.estado.puertas?.[puerta];
-    const abierta = st === 'ABIERTA' || st === 'ABRIENDO';
+    const abierta = ofreceCerrar(st);
     const r = abierta ? sim.cerrarPuerta(puerta) : sim.abrirPuerta(puerta);
     if (typeof r === 'string' && r) mostrarAviso(t(r));
   });
 
-  // ---- botón Carga ----
+  // ---- botón Carga: solo si el programa exige registrar la carga ----
+  const exigeCarga = () => valor(sim.programa(sim.estado.programaId), 'globals', 'registro_carga_obligatorio') === true;
   const barras = h('span', { class: 'fc-carga-barras' }, [4, 2, 6, 2, 3, 6, 2, 4, 2, 5].map((w) => h('i', { style: { width: `${w}px` } })));
   const resumen = h('span', { class: 'fc-carga-resumen fc-encaja' });
   const bCarga = h('button', { class: 'fc-boton-carga' }, barras, h('span', { class: 'fc-carga-col' },
     h('span', { class: 'fc-carga-titulo', text: t('registro_carga.boton').toUpperCase() }), resumen));
-  const pintarCarga = () => { fijarTexto(resumen, resumenCarga()); };
+  const pintarCarga = () => { fijarTexto(resumen, resumenCarga()); bCarga.classList.toggle('falta', !cargaCompleta()); };
   bCarga.addEventListener('click', () => abrirVentanaCarga({ alCerrar: pintarCarga }));
   pintarCarga();
 
@@ -75,9 +80,15 @@ export function crear() {
     textoCompletado: t('modulos.iniciando_deslizar'), manija: h('span', { class: 'fc-play' }), alCompletar: iniciar });
   function iniciar() {
     const lanzar = (operador) => {
-      const r = sim.iniciarCiclo({ operador });
+      const r = sim.iniciarCiclo({ operador, carga: exigeCarga() ? cargaActual() : null });
       if (r) mostrarAviso(t(r));
+      else if (exigeCarga()) { vaciarCarga(); pintarCarga(); }
     };
+    if (exigeCarga() && !cargaCompleta()) {
+      mostrarAviso(t('registro_carga.requerida_inicio'));
+      abrirVentanaCarga({ alCerrar: pintarCarga });
+      return;
+    }
     const ops = (operadores() || []).filter((o) => o.activo !== false && !o.eliminado);
     if (!haySesion() && ops.length) {
       abrirModalOperador({ operadores: ops, alAceptar: (op) => lanzar(op?.nombre) });
@@ -87,7 +98,7 @@ export function crear() {
     h('span', { class: 'fc-ba-circulo' }, h('span', { class: 'fc-ba-excl', text: '!' })),
     h('span', { class: 'fc-ba-texto', text: t('modulos.reconocer_falla') }));
   bFalla.addEventListener('click', () => { const r = sim.resetFalla(); if (typeof r === 'string' && r) mostrarAviso(t(r)); });
-  const acciones = h('div', { class: 'fc-pre-acciones' }, bPuerta, bCarga, h('div', { class: 'fc-ranura-desl' }, desl.el, bFalla));
+  const acciones = h('div', { class: 'fc-pre-acciones sin-carga' }, bPuerta, bCarga, h('div', { class: 'fc-ranura-desl' }, desl.el, bFalla));
 
   // ---- barra inferior ----
   const barra = crearBarraInferior({ avatarEn: 'derecha', alEquipo: () => abrirPanelEquipo({ permiteApagar: true }),
@@ -121,6 +132,9 @@ export function crear() {
     const vigente = e.datosVigentes !== false;
     enc.actualizar(e);
     const prog = sim.programa(e.programaId);
+    const conCarga = exigeCarga();
+    bCarga.classList.toggle('oculto', !conCarga);
+    acciones.classList.toggle('sin-carga', !conCarga);
     const listo = e.maquina === 'PREPARADO' && !!e.listo;
     const clave = e.maquina === 'FALLA' ? 'fallo' : listo ? 'listo' : 'no_preparado';
     tCiclo.fijar({ numero: numeroSiguiente(e), programa: prog?.nombre ?? '', ayuda: motivoNoTocable(e) === '',
@@ -139,7 +153,7 @@ export function crear() {
     vacio.classList.toggle('oculto', !(alarmas.length === 0 && seguridad.conteo() === 0 && vigente));
 
     const st = e.puertas?.[puerta];
-    const abierta = st === 'ABIERTA' || st === 'ABRIENDO';
+    const abierta = ofreceCerrar(st);
     if (abierta !== puertaAbierta) {
       puertaAbierta = abierta;
       txtPuerta.textContent = abierta ? t('ciclo.cerrar_puerta') : t('ciclo.abrir_puerta');

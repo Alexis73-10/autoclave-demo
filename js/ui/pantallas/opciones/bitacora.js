@@ -6,11 +6,12 @@ import { crearDesplegable } from '../../componentes/desplegable.js';
 import { abrirCalendario } from '../../componentes/calendario.js';
 import { crearBotonFormulario } from '../../componentes/boton_formulario.js';
 import { listar, categoriaDe, frase, CATEGORIAS } from './_bitacora.js';
-import { fechaHoraIso, fechaIso } from './_comun.js';
+import { abrirModalConfirmacion } from '../../componentes/modal_confirmacion.js';
+import { fechaHoraIso, fechaIso, L } from './_comun.js';
 
 const POR_PAGINA = 9;
 
-export function crear() {
+export function crear(ctx) {
   let todas = [];
   let usuario = '', categoria = '', desde = '', hasta = '', pagina = 0;
   let vivo = true;
@@ -37,6 +38,12 @@ export function crear() {
   const anterior = crearBotonFormulario({ texto: `‹ ${t('bitacora.anterior')}`, alPulsar: () => { pagina--; pintar(); } });
   const siguiente = crearBotonFormulario({ texto: `${t('bitacora.siguiente')} ›`, alPulsar: () => { pagina++; pintar(); } });
 
+  // Envío en PDF: solo administrador o ingeniero. Simulado, la demo no envía correo.
+  const enviar = ['admin', 'ingeniero'].includes(ctx.rol) ? crearBotonFormulario({ texto: t('informes_correo.boton_bitacora'),
+    alPulsar: () => abrirModalConfirmacion({ titulo: t('informes_correo.bitacora_titulo'), cuerpo: t('informes_correo.confirmar_bitacora'),
+      textoAccion: t('menu.enviar_correo'),
+      alAceptar: () => ctx.avisar(L({ es: 'Simulado: la demo no envía correos', en: 'Simulated: the demo does not send e-mail' })) }) }) : null;
+
   function filtradas() {
     return todas.filter((e) => (!usuario || e.usuario === usuario) && (!categoria || categoriaDe(e.evento) === categoria)
       && (!desde || fechaIso(e.ms) >= desde) && (!hasta || fechaIso(e.ms) <= hasta));
@@ -57,10 +64,12 @@ export function crear() {
     info.textContent = t('bitacora.pagina', { n: pagina + 1, m: paginas });
     anterior.actualizar({ habilitado: pagina > 0 });
     siguiente.actualizar({ habilitado: pagina < paginas - 1 });
+    enviar?.actualizar({ habilitado: f.length > 0 });
   }
 
   const el = h('div', { class: 'op-bit' },
     h('div', { class: 'op-bit-filtros' }, ddUsuario.el, ddTipo.el, cDesde.el, cHasta.el),
+    enviar ? h('div', { class: 'op-bit-enviar' }, enviar.el) : null,
     error, lista,
     h('div', { class: 'op-bit-nav' }, anterior.el, info, siguiente.el));
 

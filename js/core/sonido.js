@@ -28,12 +28,14 @@ function pitido(freq, ms, vol = 0.18) {
   o.stop(ctx.currentTime + ms / 1000 + 0.02);
 }
 
-/** Patrones aproximados del zumbador: 'alta' (rápido), 'media', 'baja', 'fin' (fin de ciclo), 'tecla'. */
+/** Patrones aproximados del zumbador: 'alta' (rápido), 'media', 'baja', 'fin' (ciclo completado),
+ * 'fallo' (cámara ya segura tras un fallo o una cancelación), 'tecla'. */
 const PATRONES = {
   alta: [[2400, 120], [0, 80], [2400, 120], [0, 80], [2400, 120], [0, 500]],
   media: [[2000, 250], [0, 250], [2000, 250], [0, 1250]],
   baja: [[1600, 200], [0, 2800]],
-  fin: [[1800, 300], [0, 150], [2200, 500]],
+  fin: [[1800, 2000]],                                                    // un pitido de 2 s
+  fallo: [[1800, 500], [0, 500], [1800, 500], [0, 500], [1800, 500]],     // tres de 0,5 s
   tecla: [[2600, 25]],
 };
 

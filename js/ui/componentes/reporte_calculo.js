@@ -336,8 +336,9 @@ export const ASPECTO = {
   futuro: { forma: 'deshabilitado', relleno: '', borde: 'var(--c-borde-divisor)', punto: '', grosor: 1, punteado: false },
 };
 
-/** Estado del día de un programa (REP-07). `intentos`: ciclos del programa ese día por orden de inicio. */
-export function estadoDia(intentos, nDia, esPrograma1, hoy, dia) {
+/** Estado del día de un programa (REP-07). `intentos`: ciclos del programa ese día por orden
+ *  de inicio; `exigido`: programa 01 habilitado (solo ese puede «faltar»). */
+export function estadoDia(intentos, nDia, exigido, hoy, dia) {
   if (inicioDia(dia) > inicioDia(hoy)) return 'futuro';
   if (nDia === 0 && intentos.length === 0) return 'sin_operacion';
   if (intentos.length) {
@@ -348,8 +349,11 @@ export function estadoDia(intentos, nDia, esPrograma1, hoy, dia) {
     for (let k = 0; k < ultimo; k++) if (!exitos.includes(k)) previo = true;
     return previo ? 'exito_fallo_previo' : 'exito';
   }
-  return esPrograma1 ? 'falto' : 'no_ejecutado';
+  return exigido ? 'falto' : 'no_ejecutado';
 }
+
+/** La prueba diaria solo «falta» si el programa 01 está habilitado. */
+const pruebaExigida = (numero, programasSim) => numero === 1 && programasSim.some((p) => p.numero === 1 && p.habilitado !== false);
 
 /** Programas ofrecidos por el calendario: los del periodo y, siempre, el 01 si está habilitado. */
 export function programasCalendario(filas, programasSim = []) {
@@ -397,6 +401,7 @@ export function calendario(todos, periodo, fecha, programaNumero, programasSim =
   const base = { puedeVerAnio: false, programas: progs, programa: sel, sinProgramas: progs.length === 0, textoSinProgramas: progs.length ? '' : t('reportes.cal_sin_programas'),
     diasSemana: lista('fecha.dias').map((x) => x.slice(0, 3)), leyenda: t('reportes.cal_leyenda'), textoToqueDia: t('reportes.cal_toque_dia') };
   if (sel == null) return { ...base, vista: periodo === 'anio' ? 'anio' : 'mes', titulo: '', conteo: [], semanas: [], meses: [] };
+  const exigido = pruebaExigida(sel, programasSim);
   const porDia = new Map();
   for (const c of todos) {
     const k = iso(new Date(c.inicio));
@@ -408,7 +413,7 @@ export function calendario(todos, periodo, fecha, programaNumero, programasSim =
   for (const v of porDia.values()) v.intentos.sort((a, b) => a.inicio - b.inicio);
   const estadoDe = (d) => {
     const v = porDia.get(iso(d)) ?? { n: 0, intentos: [] };
-    return estadoDia(v.intentos, v.n, sel === 1, hoy, d);
+    return estadoDia(v.intentos, v.n, exigido, hoy, d);
   };
   const conteo = (dias) => ORDEN_CONTEO.map((e) => ({ estado: e, rotulo: t(`reportes.estado_${e}`), cantidad: dias.filter((d) => d === e).length, ...ASPECTO[e] }));
   if (periodo === 'anio') {
@@ -445,11 +450,11 @@ export function calendario(todos, periodo, fecha, programaNumero, programasSim =
 }
 
 /** Panel del día: {titulo, estado, estadoRotulo, explicacion, ...aspecto, intentos}. */
-export function panelDia(todos, fecha, programaNumero, hoy = new Date()) {
+export function panelDia(todos, fecha, programaNumero, programasSim = [], hoy = new Date()) {
   const k = iso(fecha);
   const delDia = todos.filter((c) => iso(new Date(c.inicio)) === k);
   const intentos = delDia.filter((c) => c.numeroPrograma === programaNumero).sort((a, b) => a.inicio - b.inicio);
-  const estado = estadoDia(intentos, delDia.length, programaNumero === 1, hoy, fecha);
+  const estado = estadoDia(intentos, delDia.length, pruebaExigida(programaNumero, programasSim), hoy, fecha);
   const otros = delDia.length - intentos.length;
   return {
     titulo: t('reportes.dash_titulo_dia', { dia: lista('fecha.dias')[diaSemana(fecha)], d: fecha.getDate(), mes: mesLargo(fecha, true), anio: fecha.getFullYear() }),

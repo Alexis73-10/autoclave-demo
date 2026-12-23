@@ -1,5 +1,5 @@
 // Opciones › Opciones avanzadas (OpcionesAvanzadas.qml): Manejo de ciclos (técnico e ingeniero) y Reasignación
-// de entradas y salidas (solo ingeniero). Ambas SIMULADAS y navegables: los programas personalizados y los
+// de E/S (solo ingeniero). Ambas SIMULADAS y navegables: los programas personalizados y los
 // cambios de puertos solo existen en esta pantalla; nada peligroso se guarda.
 import { h } from '../../../core/dom.js';
 import { t } from '../../../core/i18n.js';
@@ -85,13 +85,15 @@ function manejo(ctx) {
 }
 
 // ---------------- Reasignación ----------------
+// enUso: false = el equipo de la demo no usa la función, así que puede quedar sin puerto.
 const FUNCIONES = [
-  { k: 'vapor_caldera', puerto: 'DO 02', tipo: 'DO', critica: true }, { k: 'descompresion_lenta', puerto: 'DO 06', tipo: 'DO', critica: false },
-  { k: 'aire_comprimido_camara', puerto: 'DO 14', tipo: 'DO', critica: false }, { k: 'agua_chaqueta', puerto: 'DO 16', tipo: 'DO', critica: false },
-  { k: 'buzer_alarma', puerto: 'DO 25', tipo: 'DO', critica: false }, { k: 'temp_2_camara', puerto: 'RTD 02', tipo: 'RTD', critica: false },
-  { k: 'suministro_electrico', puerto: 'DI 14', tipo: 'DI', critica: true },
+  { k: 'vapor_caldera', puerto: 'DO 02', tipo: 'DO', critica: true, enUso: false }, { k: 'descompresion_lenta', puerto: 'DO 06', tipo: 'DO', critica: false, enUso: true },
+  { k: 'aire_comprimido_camara', puerto: 'DO 14', tipo: 'DO', critica: false, enUso: true }, { k: 'agua_chaqueta', puerto: 'DO 16', tipo: 'DO', critica: false, enUso: true },
+  { k: 'buzer_alarma', puerto: 'DO 25', tipo: 'DO', critica: false, enUso: true }, { k: 'temp_2_camara', puerto: 'RTD 02', tipo: 'RTD', critica: false, enUso: false },
+  { k: 'temp_drenaje', puerto: 'RTD 04', tipo: 'RTD', critica: false, enUso: true }, { k: 'suministro_electrico', puerto: 'DI 14', tipo: 'DI', critica: true, enUso: true },
 ];
 const LIBRES = { DO: ['DO 13', 'DO 24', 'DO 26', 'DO 27', 'DO 28'], RTD: ['RTD 05', 'RTD 06'], DI: ['DI 15', 'DI 16'] };
+const SIN_PUERTO = '';
 
 function reasignacion(ctx) {
   const p = ctx.permiso();
@@ -100,6 +102,30 @@ function reasignacion(ctx) {
   const msg = h('div', { class: 'op-nota' });
   const botones = h('div', { class: 'op-aj-botones' });
   const cambios = () => estado.filter((f) => f.nuevo !== f.actual);
+  const nombreDe = (f) => t(`reasignacion.funcion_${f.k}`);
+  const textoPuerto = (x) => x || t('reasignacion.sin_puerto');
+  const ocupante = (puerto, f) => estado.find((x) => x !== f && x.nuevo === puerto);
+
+  /** Puertos del mismo tipo: los de las funciones de la tabla y los libres, con quién los tiene. */
+  function opcionesPuerto(f) {
+    const puertos = [...new Set([...estado.filter((x) => x.tipo === f.tipo).flatMap((x) => [x.puerto, x.actual]), ...LIBRES[f.tipo]])].filter(Boolean).sort();
+    const op = puertos.map((x) => {
+      const otra = ocupante(x, f);
+      return { valor: x, texto: `${x} · ${x === f.actual ? t('reasignacion.puerto_es_actual') : otra ? nombreDe(otra) : t('reasignacion.puerto_libre')}` };
+    });
+    if (!f.enUso) op.push({ valor: SIN_PUERTO, texto: `${t('reasignacion.sin_puerto')} · ${t('reasignacion.puerto_sin_puerto')}` });
+    return op;
+  }
+
+  /** Un puerto ocupado pide confirmar: la otra función queda sin puerto o toma el que se deja. */
+  function elegirPuerto(f, puerto) {
+    const otra = puerto === SIN_PUERTO ? null : ocupante(puerto, f);
+    if (!otra) { f.nuevo = puerto; pintar(); return; }
+    const relevo = otra.enUso ? (f.nuevo || LIBRES[f.tipo].find((x) => !ocupante(x, null))) : SIN_PUERTO;
+    const datos = { puerto, funcion: nombreDe(f), otra: nombreDe(otra), puerto_otra: relevo };
+    abrirDialogoConfirmacion({ mensaje: t(relevo ? 'reasignacion.liberar_intercambio' : 'reasignacion.liberar_sin_puerto', datos),
+      textoConfirmar: t('reasignacion.liberar_confirmar'), alConfirmar: () => { otra.nuevo = relevo; f.nuevo = puerto; pintar(); } });
+  }
 
   function pintar() {
     const c = cambios();
@@ -107,9 +133,8 @@ function reasignacion(ctx) {
     tabla.replaceChildren(h('div', { class: 'op-ra-fila cab' }, ['col_funcion', 'col_actual', 'col_nuevo', 'col_tipo', 'col_critica'].map((k) => h('span', { text: t(`reasignacion.${k}`) }))),
       ...estado.map((f) => {
         const dd = crearDesplegable({ valor: f.nuevo, habilitado: p.editar, tituloLista: t('reasignacion.elegir_puerto', { funcion: t(`reasignacion.funcion_${f.k}`) }),
-          opciones: [{ valor: f.actual, texto: `${f.actual} · ${t('reasignacion.puerto_es_actual')}` }, ...LIBRES[f.tipo].filter((x) => x !== f.actual).map((x) => ({ valor: x, texto: `${x} · ${t('reasignacion.puerto_libre')}` }))],
-          alElegir: (v) => { f.nuevo = v; pintar(); } });
-        return h('div', { class: 'op-ra-fila' }, h('span', { class: 'op-ra-fn', text: t(`reasignacion.funcion_${f.k}`) }), h('span', { text: f.actual }), h('span', { class: 'op-ra-nuevo' }, dd.el),
+          opciones: opcionesPuerto(f), alElegir: (v) => elegirPuerto(f, v) });
+        return h('div', { class: 'op-ra-fila' }, h('span', { class: 'op-ra-fn', text: t(`reasignacion.funcion_${f.k}`) }), h('span', { text: textoPuerto(f.actual) }), h('span', { class: 'op-ra-nuevo' }, dd.el),
           h('span', { text: f.tipo === 'RTD' ? 'RTD' : f.tipo === 'DI' ? 'DI' : 'DO' }), h('span', { text: t(f.critica ? 'reasignacion.si' : 'reasignacion.no') }));
       }));
     botones.replaceChildren(
@@ -120,6 +145,13 @@ function reasignacion(ctx) {
 
   function aplicar(c) {
     const criticas = c.filter((f) => f.critica);
+    const analogicas = c.filter((f) => f.tipo === 'RTD' && f.nuevo);
+    const vapor = c.some((f) => f.k.startsWith('vapor_') && !f.nuevo);
+    const avisos = [
+      criticas.length ? t('reasignacion.alerta_criticas', { lista: criticas.map(nombreDe).join(', ') }) : '',
+      vapor ? t('reasignacion.aviso_vapor_sin_puerto') : '',
+      analogicas.length ? t('reasignacion.recomendar_calibracion', { funciones: analogicas.map(nombreDe).join(', ') }) : '',
+    ].filter(Boolean);
     const paso4 = () => {   // reinicio
       abrirDialogoConfirmacion({ mensaje: `${t('reasignacion.reinicio_titulo')}\n\n${t('reasignacion.reiniciando')}`, textoConfirmar: t('reasignacion.confirmar_reinicio'), alConfirmar: () => {
         c.forEach((f) => { f.actual = f.nuevo; });
@@ -145,7 +177,7 @@ function reasignacion(ctx) {
       cerrar = abrirModal(h('div', { class: 'op-modal ancho desplazable' }, h('div', { class: 'op-modal-titulo', text: t('reasignacion.reforzada_titulo') }), h('div', { class: 'op-modal-texto', text: t('reasignacion.reforzada_texto', { funcion: nombre }) }),
         campo.el, h('div', { class: 'op-modal-botones' }, no.el, ok.el)), { cerrarAlTocarVelo: true });
     };
-    abrirDialogoConfirmacion({ mensaje: `${t('reasignacion.alerta_titulo')}\n\n${t('reasignacion.alerta_texto', { n: c.length })}${criticas.length ? `\n${t('reasignacion.alerta_criticas', { lista: criticas.map((f) => t(`reasignacion.funcion_${f.k}`)).join(', ') })}` : ''}`,
+    abrirDialogoConfirmacion({ mensaje: `${t('reasignacion.alerta_titulo')}\n\n${[t('reasignacion.alerta_texto', { n: c.length }), ...avisos].join('\n\n')}`,
       textoConfirmar: t('reasignacion.continuar'), alConfirmar: paso2 });
   }
   pintar();

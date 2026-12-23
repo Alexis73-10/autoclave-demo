@@ -1,7 +1,7 @@
 // Menú principal (Pantallas/MenuPrincipal.qml): 4 tarjetas de acción y 4 de resumen del sistema, con sus
 // ventanas flotantes de Último ciclo, Mantenimiento, Ciclos hoy e Historial (leen js/sim/historial.js).
-// Vertical: réplica del QML (tarjetas 2 + 2 y el resumen en una fila de 4). Horizontal: las 4 tarjetas en
-// una fila y el resumen del sistema como panel lateral con filas compactas (solo CSS, sin recrear nodos).
+// Vertical: tarjetas 2 + 2 y el resumen en una fila de 4. Horizontal: las tarjetas 2 + 2 a la izquierda y el
+// resumen de 2 × 2 a la derecha; en celular el resumen va en filas compactas (solo CSS, sin recrear nodos).
 import { h } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
 import * as router from '../../core/router.js';

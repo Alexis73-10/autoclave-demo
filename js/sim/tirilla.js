@@ -1,4 +1,4 @@
-// Tirilla (ticket térmico de 24 columnas) con el formato real:
+// Tirilla (ticket térmico: encabezado y pie de 24 columnas, tabla de lecturas de 32) con el formato real:
 //   src/autoclave/services/domain/logging/ticket_formatter.py
 //   (format_header :464, format_row :535, format_footer :547, lineas_resultado :597, _linea_aviso)
 // Sin línea de empresa (el real no la lleva en la tirilla). Idioma y textos: ticket_ciclo.* (i18n real).
@@ -21,19 +21,78 @@ export function transcurrido(seg) {
   const s = Math.max(0, Math.floor(seg));
   return `${p2(Math.floor(s / 3600))}:${p2(Math.floor((s % 3600) / 60))}:${p2(s % 60)}`;
 }
-/** f"{v:06.1f}" de Python; sin dato " -----". */
-function f06(v) {
-  if (v == null || !Number.isFinite(v)) return ' -----';
-  const s = Math.abs(v).toFixed(1).padStart(v < 0 ? 5 : 6, '0');
-  return v < 0 ? '-' + s : s;
+// ── Tabla de lecturas: 32 columnas (fase y hora 11, y «│» + 6 por sonda) ─────────────────
+const ANCHO_TABLA = 32;
+const ANCHO_FASE_HORA = 11;
+const ANCHO_CELDA = 6;
+const MAX_ALARMAS = 20;
+const COLUMNAS = [
+  { rotulo: 'T1', campo: 'tc', sensor: 'temp_camara', unidad: 'C', control: true },
+  { rotulo: 'T2', campo: 'tr', sensor: 'temp_referencia', unidad: 'C' },
+  { rotulo: 'P1', campo: 'pc', sensor: 'pres_camara', unidad: 'kPa' },
+];
+/** Un ciclo guardado por una versión anterior no trae la referencia: sale sin esa columna. */
+const columnasDe = (lineas) => COLUMNAS.filter((c) => c.campo !== 'tr' || lineas.some((l) => l.tr !== undefined));
+
+function centrar(txt, ancho) {
+  const izq = Math.floor((ancho - txt.length) / 2);
+  return ' '.repeat(izq) + txt + ' '.repeat(ancho - txt.length - izq);
+}
+const celda = (v) => (Number.isFinite(v) ? v.toFixed(1) : '---').padStart(ANCHO_CELDA);
+
+function cabeceraTabla(cols) {
+  return [
+    ...cols.flatMap((c) => lineasRotulo(c.rotulo, nombreSensor(c.sensor) + (c.control ? ` ${tt('marca_control')}` : ''), ANCHO_TABLA)),
+    ' '.repeat(ANCHO_FASE_HORA) + cols.map((c) => '│' + centrar(c.rotulo, ANCHO_CELDA)).join(''),
+    `F  ${tt('hora')}`.padEnd(ANCHO_FASE_HORA) + cols.map((c) => '│' + c.unidad.padStart(ANCHO_CELDA)).join(''),
+    '─'.repeat(ANCHO_FASE_HORA) + cols.map(() => '┼' + '─'.repeat(ANCHO_CELDA)).join(''),
+  ];
+}
+const separadorFase = (cols) => '·'.repeat(ANCHO_FASE_HORA) + cols.map(() => '│' + '·'.repeat(ANCHO_CELDA)).join('');
+
+/** Texto partido por palabras en líneas de `ancho`, sin recortar. */
+function partir(texto, ancho) {
+  const out = [];
+  let linea = '';
+  for (let palabra of String(texto).split(/\s+/).filter(Boolean)) {
+    if (linea && linea.length + 1 + palabra.length > ancho) { out.push(linea); linea = ''; }
+    while (palabra.length > ancho) { out.push(palabra.slice(0, ancho)); palabra = palabra.slice(ancho); }
+    linea = linea ? `${linea} ${palabra}` : palabra;
+  }
+  return linea ? [...out, linea] : out;
 }
 
-/** lineas_rotulo: "Rótulo: valor" o el rótulo solo y el valor debajo en trozos de 24. */
-function lineasRotulo(rotulo, valor) {
+/** Bloque «ALARMAS DEL CICLO» del pie: solo si el ciclo tuvo alarmas. */
+function lineasAlarmas(alarmas = []) {
+  if (!alarmas.length) return [];
+  const out = [SEP, tt('alarmas_ciclo')];
+  for (const a of alarmas.slice(0, MAX_ALARMAS)) {
+    out.push(`${hms(a.hora)} ${codigoVisible(a.codigo)}`, ...partir(t(`alarmas.${a.codigo}.titulo`), ANCHO - 2).map((l) => `  ${l}`));
+  }
+  if (alarmas.length > MAX_ALARMAS) out.push(...partir(tt('carga_mas', { n: alarmas.length - MAX_ALARMAS }), ANCHO));
+  return [...out, SEP];
+}
+
+/** Bloque «CARGA» del encabezado según el modo de impresión del programa. */
+function lineasCarga(carga) {
+  if (!carga?.lote || carga.impresion === 'ninguna') return [];
+  const out = [SEP, tt('carga'), ...lineasRotulo(tt('lote'), carga.lote)];
+  if (carga.impresion !== 'lote') {
+    for (const e of carga.elementos) {
+      const nombre = e.nombre?.[idioma()] || e.nombre?.es || `${e.codigo} (${tt('sin_catalogo')})`;
+      const prefijo = `${e.cantidad}x `;
+      out.push(...partir(nombre, ANCHO - prefijo.length).map((l, i) => (i ? ' '.repeat(prefijo.length) : prefijo) + l));
+    }
+  }
+  return [...out, SEP];
+}
+
+/** lineas_rotulo: "Rótulo: valor" o el rótulo solo y el valor debajo en trozos de `ancho`. */
+function lineasRotulo(rotulo, valor, ancho = ANCHO) {
   const v = valor == null ? '' : String(valor);
-  if (`${rotulo}: ${v}`.length <= ANCHO) return [`${rotulo}: ${v}`];
+  if (`${rotulo}: ${v}`.length <= ancho) return [`${rotulo}: ${v}`];
   const out = [`${rotulo}:`];
-  for (let i = 0; i < v.length; i += ANCHO) out.push(v.slice(i, i + ANCHO));
+  for (let i = 0; i < v.length; i += ancho) out.push(v.slice(i, i + ancho));
   return out;
 }
 /** lineas_version: una versión larga se parte antes de " (" o "+". */
@@ -105,7 +164,7 @@ function lineaAviso(a, inicio) {
 }
 
 /**
- * generarTirilla(registro) -> string[] (24 columnas). `registro` es un registro del historial
+ * generarTirilla(registro) -> string[] (hasta 32 columnas). `registro` es un registro del historial
  * (con `ticket`, los datos crudos de Corrida.datosTicket) o directamente esos datos crudos.
  * Si el registro solo trae `tirilla` (líneas ya armadas), la devuelve tal cual.
  */
@@ -130,16 +189,23 @@ export function generarTirilla(registro) {
     `${tt('tiempo_ester')}: ${Number(c.tiempoEster).toFixed(1)} min`,
   ];
   if (c.f0Activo) lineas.push(tt('f0_activo', { objetivo: c.f0Objetivo }));
-  lineas.push(`  ${tt('hora').padEnd(4)}      C      kPa`);
+  const filas = tk.lineas.filter((l) => l.tipo === 'fila');
+  const cols = columnasDe(filas);
+  lineas.push(...lineasCarga(c.carga), ...cabeceraTabla(cols));
+  let anterior = null;
   for (const l of tk.lineas) {
-    if (l.tipo === 'fila') lineas.push(`${(l.codigo || ' ').padEnd(1)} ${transcurrido(l.t)} ${f06(l.tc)} ${f06(l.pc)}`);
-    else if (l.tipo === 'error') lineas.push(`${tt('error_ciclo')}: ${textoMotivo(l.codigo) || resultadoTicket(pie.estado) || '---'}`);
+    if (l.tipo === 'fila') {
+      const codigo = (l.codigo || '').trim();
+      if (anterior !== null && anterior !== codigo) lineas.push(separadorFase(cols));
+      anterior = codigo;
+      lineas.push(`${codigo.padEnd(2)} ${transcurrido(l.t)}` + cols.map((k) => '│' + celda(l[k.campo])).join(''));
+    } else if (l.tipo === 'error') lineas.push(...partir(`${tt('error_ciclo')}: ${textoMotivo(l.codigo) || resultadoTicket(pie.estado) || '---'}`, ANCHO));
     else if (l.tipo === 'f0') lineas.push(`${tt('f0_total')}: ${Number(l.f0).toFixed(1)} min`);
   }
   // Pie (format_footer)
   lineas.push(`${tt('temp_final')}: ${pie.tempFinal != null ? Number(pie.tempFinal).toFixed(0) : '---'} C`);
   lineas.push(`${tt('estado')}: ${resultadoTicket(pie.estado)}`);
-  if (pie.codigo) lineas.push(`${tt('motivo')}: ${textoMotivo(pie.codigo)}`);
+  if (pie.codigo) lineas.push(...partir(`${tt('motivo')}: ${textoMotivo(pie.codigo)}`, ANCHO));
   if (String(pie.estado || '') !== 'COMPLETADO') lineas.push(tt('no_esteril'));
   if (pie.f0Total != null) lineas.push(`${tt('f0_total')}: ${Number(pie.f0Total).toFixed(1)} min`);
   for (const ob of pie.observaciones || []) {
@@ -147,6 +213,7 @@ export function generarTirilla(registro) {
     lineas.push(`${tt('observacion')}: ${tt('observacion_referencia', { sensor: nombreSensor(ob.sensor), hora: hm(c.inicio + ob.t * 1000), fase: faseTxt })}`);
   }
   for (const a of pie.avisos || []) lineas.push(lineaAviso(a, c.inicio));
+  lineas.push(...lineasAlarmas(pie.alarmas));
   lineas.push(`${tt('hora_fin')}: ${hms(pie.horaFin)}`);
   lineas.push(pie.operador ? `${tt('operador')}: ${pie.operador}` : `${tt('operador')}: ____________`);
   lineas.push(SEP, '', '', '', '', '');

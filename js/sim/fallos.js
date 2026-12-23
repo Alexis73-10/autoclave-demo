@@ -85,6 +85,22 @@ export const FALLOS = [
     fases: ['DESCOMPRESION'],
     mecanismo: { es: 'Falla permanente del aire comprimido en el enfriamiento: CIC-25 a los 10 s y FALLO CIC-24 a los 60 s bajo el mínimo de contrapresión.',
       en: 'Permanent compressed-air failure during cooling: CIC-25 after 10 s and FAILURE CIC-24 after 60 s below the counter-pressure minimum.' } },
+  // Puertas: solo con el equipo en reposo. `espera: 'cierre'` = se ve al cerrar una puerta.
+  { codigo: 'PUE-06', nivel: 'baja', efecto: 'aviso', despeje: 'AUTO', bloqueante: false, reposo: true, espera: 'cierre', fases: [],
+    mecanismo: { es: 'Atrapamiento al cerrar: la puerta se vuelve a abrir sola y avisa; se despeja al quedar abierta.',
+      en: 'Obstruction while closing: the door reopens by itself and warns; it clears once the door is open.' } },
+  { codigo: 'PUE-07', nivel: 'media', efecto: 'bloqueo', despeje: 'AUTO', bloqueante: true, reposo: true, fases: [],
+    mecanismo: { es: 'Ningún final de carrera de la Puerta 1 está activo: bloquea el inicio y solo acepta la orden de cerrar.',
+      en: 'No limit switch of Door 1 is active: it blocks the start and only accepts the close command.' } },
+  { codigo: 'PUE-08', nivel: 'media', efecto: 'bloqueo', despeje: 'AUTO', bloqueante: true, reposo: true, fases: [],
+    mecanismo: { es: 'Las dos puertas quedan abiertas a la vez: bloquea el inicio hasta cerrar una.',
+      en: 'Both doors are open at once: it blocks the start until one is closed.' } },
+  { codigo: 'PUE-09', nivel: 'baja', efecto: 'aviso', despeje: 'AUTO', bloqueante: false, reposo: true, espera: 'cierre', fases: [],
+    mecanismo: { es: 'La puerta no confirma el cierre a tiempo y se vuelve a abrir; se despeja al cerrarla bien.',
+      en: 'The door does not confirm closing in time and reopens; it clears once it closes properly.' } },
+  { codigo: 'PUE-10', nivel: 'media', efecto: 'bloqueo', despeje: 'AUTO', bloqueante: true, reposo: true, espera: 'cierre', fases: [],
+    mecanismo: { es: 'La puerta cierra pero el empaque no llega a su presión: bloquea el inicio hasta que suba (unos 10 s).',
+      en: 'The door closes but the gasket does not reach its pressure: it blocks the start until it rises (about 10 s).' } },
   { codigo: 'CIC-07', nivel: 'baja', efecto: 'aviso', despeje: 'AUTO', origen: `${CAT}:344`,
     fases: ['DESCOMPRESION', 'SECADO', 'ESPERA'],
     mecanismo: { es: 'La cámara tarda en enfriar tras el ciclo: «Esperando cámara segura» con el motivo de temperatura; el disparo adelanta timeout_temperatura.',
@@ -102,7 +118,7 @@ export function fallo(codigo) { return FALLOS.find((f) => f.codigo === codigo) |
 /** Nivel, bloqueo y despeje de cualquier código que pueda levantar el simulador. */
 export function datosAlarma(codigo) {
   const f = fallo(codigo);
-  if (f) return { nivel: f.nivel, bloqueante: f.efecto === 'fallo' || f.efecto === 'emergencia', despeje: f.despeje };
+  if (f) return { nivel: f.nivel, bloqueante: f.bloqueante ?? (f.efecto === 'fallo' || f.efecto === 'emergencia'), despeje: f.despeje };
   return ALARMAS_EXTRA[codigo] || { nivel: 'media', bloqueante: true, despeje: 'MAN' };
 }
 
@@ -110,12 +126,6 @@ export function datosAlarma(codigo) {
 export function codigoVisible(codigo) {
   return typeof codigo === 'string' && codigo.startsWith('TARJETA_') ? 'MODULO_ES_' + codigo.slice(8) : codigo;
 }
-
-/** Motivo genérico de una fase sin motivo propio (ciclo.py _MOTIVO_NO_REGISTRADO); sin clave i18n. */
-export const MOTIVO_NO_REGISTRADO = {
-  es: 'La fase terminó en fallo; el motivo detallado aún no se registra.',
-  en: 'The phase ended in failure; the detailed reason is not recorded yet.',
-};
 
 /**
  * Sustituye {nombre} y {nombre:.Nf} (formato Python de las plantillas reales) con `valores`.

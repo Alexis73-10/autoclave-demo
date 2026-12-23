@@ -1,7 +1,7 @@
 // GENERADO por herramientas/generar_sw.py — no editar a mano.
 // Service worker cache-first: precachea todos los archivos al instalar; la demo funciona
 // completa sin red después de abrirla una vez con internet.
-const VERSION = '1.1.1';
+const VERSION = '1.2.0';
 const CACHE = 'autoclave-demo-' + VERSION;
 const ARCHIVOS = [
   './',

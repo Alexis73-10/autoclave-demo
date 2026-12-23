@@ -117,7 +117,9 @@ export function crear(params = {}) {
     banda.style.display = txt ? '' : 'none';
   }
 
-  function confirmarSalida(siguiente) {
+  function confirmarSalida(siguiente, { cierraSesion = false } = {}) {
+    // Cerrar la sesión apaga las salidas sin preguntar; lo demás avisa antes de salir del modo prueba
+    if (instancia?.modoPrueba?.() && !cierraSesion) { instancia.confirmarSalirPrueba(siguiente); return; }
     if (!pendiente) { siguiente(); return; }
     abrirDialogoConfirmacion({ mensaje: t('opciones.salir_pregunta'), textoConfirmar: t('opciones.salir_confirmar'),
       textoCancelar: t('acciones.cancelar'), alConfirmar: () => { pendiente = false; siguiente(); } });
@@ -168,7 +170,7 @@ export function crear(params = {}) {
     celda('sesion', 'salir_sesion', () => confirmarSalida(() => {
       cerrarSesion();
       router.reiniciar('menu');
-    })),
+    }, { cierraSesion: true })),
     h('i', { class: 'op-div d2' }),
     celda('inicio', 'casa', () => confirmarSalida(async () => {
       const app = await import('../../app.js');
