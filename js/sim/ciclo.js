@@ -24,8 +24,11 @@ export const EQUIPO = {
   alivioCamara: 385,
   serie: 'SN260000',           // demostración (no es un equipo real)
   modelo: 'SPK-SAT 400H2',     // installation/modelo.py: piso, 400 L, horizontal, 2 puertas
-  version: '1.0.0-beta.5 (demo)',
+  version: '1.0.0-beta.24 (demo)',
 };
+
+/** Presión con unidad para los motivos de fallo. */
+const textoKpa = (x) => (Number.isFinite(x) ? `${x.toFixed(1)} kPa` : '—');
 
 export const DT_MAX = 0.5;     // paso de integración (s simulados), como el tick real de 0,5 s
 
@@ -268,6 +271,7 @@ export class Corrida {
     this.numero = op.numero ?? 0;
     this.operador = op.operador || '';
     this.inicio = op.inicio ?? Date.now();
+    this.carga = op.carga ?? null;          // {lote, elementos, impresion}: solo si el programa la exige
     this.t = 0;
     this.liquido = prog.tipoCarga !== 'solido';
     planta.liquido = this.liquido;
@@ -282,7 +286,7 @@ export class Corrida {
     this.alarmas = [];            // {codigo, valores, motivo, aparecida(t), resuelta(t|null), nivel, bloqueante, despeje}
     this.avisos = [];             // líneas del pie {clave, params} o {texto:{es,en}}
     this.observaciones = [];
-    this.lineasTicket = [];       // {tipo:'fila', codigo, t, tc, pc} | {tipo:'error'} | {tipo:'f0'}
+    this.lineasTicket = [];       // {tipo:'fila', codigo, t, tc, tr, pc} | {tipo:'error'} | {tipo:'f0'}
     this.serie = []; this.periodoSerie = 1; this._proxMuestra = 0;
     this.tempMax = -Infinity; this.presMax = -Infinity;
     this.f0Activo = valor(prog, 'globals', 'F0') === true;
@@ -438,7 +442,8 @@ export class Corrida {
     if (fs.sub === 'SUBIENDO') {
       o.vapor_chaqueta = true;
       if (m.pj >= objetivo) { fs.sub = 'SOSTENIENDO'; fs.fin = this.t + this.num('precalentamiento', 'tiempo_precalentamiento') * 60; }
-      else if (this.t > fs.limite) return this.fallar('CIC-01', { motivo: { noRegistrado: true } });
+      else if (this.t > fs.limite) return this.fallar('CIC-01', { motivo: { clave: 'motivos_fase.pre_tiempo_limite',
+        valores: { pres_objetivo: textoKpa(objetivo), minutos: this.num('precalentamiento', 'timeout_precalentamiento'), pres: textoKpa(m.pj) } } });
     } else {
       o.vapor_chaqueta = m.pj < objetivo;
       if (this.t >= fs.fin) this._siguienteFase();
@@ -461,6 +466,7 @@ export class Corrida {
     }
     const pu = fs.pulsos[fs.i];
     this.prevacioProgreso = `${pu.tipo}  ${pu.n}/${pu.de}`;
+    const pulso = `${pu.tipo} ${pu.n}/${pu.de}`;
     const cambiar = (s) => { fs.sub = s; fs.tSub = this.t; };
     this._salidasCiclo();
     const inicioVacio = atm + this.num('prevacio', 'presion_inicio_vacio');
@@ -478,7 +484,8 @@ export class Corrida {
         o.bomba_vacio = true; o.vacio_camara = true;
         const limite = fs.limiteBajo ?? (fs.tSub + this.num('prevacio', 'timeout_bajo') * 60);
         if (m.pc <= pu.baja) { fs.limiteBajo = null; cambiar('HOLD_BAJO'); }
-        else if (this.t > limite) return this.fallar('CIC-02', { motivo: { noRegistrado: true } });
+        else if (this.t > limite) return this.fallar('CIC-02', { motivo: { clave: 'motivos_fase.prv_sin_vacio',
+          valores: { pulso, pres_objetivo: textoKpa(pu.baja), minutos: this.num('prevacio', 'timeout_bajo'), pres: textoKpa(m.pc) } } });
         break;
       }
       case 'HOLD_BAJO':
@@ -492,7 +499,8 @@ export class Corrida {
       case 'VAPOR_ALTO':
         o.vapor_camara = true; o.descompresion_lenta = true;
         if (m.pc >= pu.alta) cambiar('HOLD_ALTO');
-        else if (this.t - fs.tSub > this.num('prevacio', 'timeout_alto') * 60) return this.fallar('CIC-02', { motivo: { noRegistrado: true } });
+        else if (this.t - fs.tSub > this.num('prevacio', 'timeout_alto') * 60) return this.fallar('CIC-02', { motivo: { clave: 'motivos_fase.prv_sin_presion_alta',
+          valores: { pulso, pres_objetivo: textoKpa(pu.alta), minutos: this.num('prevacio', 'timeout_alto'), pres: textoKpa(m.pc) } } });
         break;
       case 'HOLD_ALTO':
         o.vapor_camara = this.t - fs.tSub < pu.holdAlto; o.descompresion_lenta = o.vapor_camara;
@@ -839,7 +847,7 @@ export class Corrida {
 
   /**
    * Termina el ciclo en fallo con el código del catálogo y el protocolo de fallo.
-   * op: {faseCiclo, valores, motivo:{clave, valores}|{noRegistrado:true}}
+   * op: {faseCiclo, valores, motivo:{clave, valores}}
    */
   fallar(codigo, op = {}) {
     if (this.resultado) return;
@@ -1105,7 +1113,7 @@ export class Corrida {
 
   _fila(codigo) {
     const m = this.m;
-    this.lineasTicket.push({ tipo: 'fila', codigo, t: this.t, tc: m.tc, pc: m.pc });
+    this.lineasTicket.push({ tipo: 'fila', codigo, t: this.t, tc: m.tc, tr: m.tr, pc: m.pc });
     this._ult.tFila = this.t;
   }
 
@@ -1225,10 +1233,11 @@ export class Corrida {
     return {
       cabecera: { inicio: this.inicio, serie: EQUIPO.serie, modelo: EQUIPO.modelo, version: EQUIPO.version,
         numero: this.numero, programaId: this.prog.id, nombreClave: this.prog.nombreClave, displayName: this.prog.displayName,
-        tempEster: this.tEst, tiempoEster: this.exposicionTotal / 60, f0Activo: this.f0Activo, f0Objetivo: this.f0Objetivo },
+        tempEster: this.tEst, tiempoEster: this.exposicionTotal / 60, f0Activo: this.f0Activo, f0Objetivo: this.f0Objetivo, carga: this.carga },
       lineas: this.lineasTicket.slice(),
       pie: { estado: this.faseCicloFinal, codigo: this.codigo, f0Total: this.f0Activo ? this.f0 : null,
         avisos: this.avisos.slice(), observaciones: this.observaciones.slice(),
+        alarmas: this.alarmas.map((a) => ({ codigo: a.codigo, hora: this.horaReal(a.aparecida) })),
         horaFin: this.horaReal(fin), operador: this.operador, tempFinal: this.m.tc ?? this.pl.T },
     };
   }

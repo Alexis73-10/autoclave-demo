@@ -8,6 +8,7 @@ import { tema, fijarTema } from '../../../core/tema.js';
 import * as router from '../../../core/router.js';
 import { crearSelectorSegmentos } from '../../componentes/selector_segmentos.js';
 import { crearFilaInterruptor } from '../../componentes/fila_interruptor.js';
+import { crearBotonFormulario } from '../../componentes/boton_formulario.js';
 import { abrirDialogoConfirmacion } from '../../componentes/dialogo_confirmacion.js';
 import { abrirAjuste } from './_ajuste.js';
 import { cabeceraSub, filaNav, tarjetaSubmenu, nota, L } from './_comun.js';
@@ -19,8 +20,7 @@ const GRUPOS = {
   impresion: [['intervalo_impresion', 60, 10, 3600, 's', 0], ['intervalo_impresion_esterilizacion', 30, 10, 3600, 's', 0]],
   drenaje: [['temp_segura_drenaje', 70, 40, 90, 'C', 1], ['rango_temp_drenaje', 5, 1, 20, 'dC', 1]],
   empaque: [['presion_empaque', 300, 100, 400, 'kPa', 1], ['vacio_empaque', 30, 0, 100, 'kPa', 1]],
-  chaqueta: [['presion_max_chaqueta_control', 375, 300, 990, 'kPa', 1], ['timeout_aislamiento_camara', 3, 1, 10, 'min', 0], ['max_aislamientos_camara', 6, 2, 20, '', 0],
-    ['ventana_aislamientos_camara', 15, 5, 60, 'min', 0], ['presion_fondo_escala', 400, 100, 1000, 'kPa', 1], ['presion_suministro_vapor', 350, 100, 1000, 'kPa', 1],
+  chaqueta: [['presion_max_chaqueta_control', 375, 300, 990, 'kPa', 1], ['timeout_aislamiento_camara', 3, 1, 10, 'min', 0], ['presion_fondo_escala', 400, 100, 1000, 'kPa', 1], ['presion_suministro_vapor', 350, 100, 1000, 'kPa', 1],
     ['presion_alivio_camara', 385, 100, 1000, 'kPa', 1], ['presion_alivio_chaqueta', 385, 100, 1000, 'kPa', 1]],
   sistema: [['tiempo_standby', 10, 0, 60, 'min', 0], ['tiempo_estable_alarma', 5, 1, 60, 's', 0], ['pausa_max_esterilizacion_s', 30, 5, 120, 's', 0],
     ['espera_sellado_sin_sonda_min', 30, 10, 240, 'min', 0], ['presion_atmosferica', 75, 50, 110, 'kPa', 1, true]],
@@ -86,6 +86,21 @@ export function crear(ctx) {
         tarjetaSubmenu({ titulo: t('opciones.equipo_grupos.maquina'), descripcion: t('opciones.equipo_grupos_desc.maquina'), ancho: true, alToque: () => set('maquina') })));
   }
 
+  /** Prueba de impresora (simulada: no hay impresora en la demo). */
+  function pruebaImpresora() {
+    const estado = h('div', { class: 'op-nota' });
+    const boton = crearBotonFormulario({ texto: t('opciones.equipo_prueba_boton'), habilitado: p.editar && !enCiclo(), alPulsar: () => {
+      boton.actualizar({ habilitado: false });
+      estado.textContent = t('opciones.equipo_prueba_enviando');
+      setTimeout(() => {
+        boton.actualizar({ habilitado: true });
+        estado.textContent = `${t('opciones.equipo_prueba_impresa')} ${L({ es: '(simulado)', en: '(simulated)' })}`;
+      }, 1500);
+    } });
+    return h('div', { class: 'op-eq-bloque' }, h('div', { class: 'op-eq-bloque-t', text: t('opciones.equipo_prueba_impresora') }),
+      h('div', { class: 'op-nota', text: t('opciones.equipo_prueba_ayuda') }), boton.el, estado);
+  }
+
   function pintarGrupo(g) {
     const lista = h('div', { class: 'op-lista desplazable' }, GRUPOS[g].map((def) => {
       const [clave, defecto, min, max, mag, d] = def;
@@ -94,6 +109,7 @@ export function crear(ctx) {
       return filaNav({ titulo: t(`parametros_equipo.${clave}`), subtitulo: t('opciones.equipo_rango_defecto', { min: f(min), max: f(max), defecto: f(defecto) }) + (unidadTxt(mag) ? ` ${unidadTxt(mag)}` : ''),
         valor: f(valorDe(def)), unidad: unidadTxt(mag), alto: 'alta', alToque: () => abrirParametro(g, def) });
     }));
+    if (g === 'impresion') lista.append(pruebaImpresora());
     cuerpo.replaceChildren(cabeceraSub({ titulo: t(`opciones.equipo_grupos.${g}`), sub: t(`opciones.equipo_grupos_desc.${g}`), alVolver: () => set('raiz') }), lista);
   }
 

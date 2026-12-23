@@ -11,7 +11,7 @@
 //                (campos, gráfica y «Ver tirilla»). El selector de periodo se mueve (mismo nodo) al girar.
 import { h } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
-import { haySesion } from '../../core/sesion.js';
+import { haySesion, rol } from '../../core/sesion.js';
 import * as router from '../../core/router.js';
 import { on } from '../../core/eventos.js';
 import { horizontal } from '../../core/disposicion.js';
@@ -28,6 +28,7 @@ import { ciclosTodos, filaDeRegistro, mantenimiento, sufijoFecha, avisoNoDisponi
 import { dashboard, calendario, panelDia, rango, desplazar, esActual, enRango } from '../componentes/reporte_calculo.js';
 import { seccion, tarjetaIndicador, graficaDona, graficaArea, listaProgramas, anilloProgreso, listaAlarmas, listaOperadores,
   calendarioEjecucion, panelDiaCalendario } from '../componentes/reportes_widgets.js';
+import { abrirModalConfirmacion } from '../componentes/modal_confirmacion.js';
 import { abrirDetalleAlarma } from '../componentes/ventana_detalle_alarma.js';
 
 const POR_PAGINA = 8;
@@ -123,7 +124,7 @@ export function crear() {
     // calendario
     const cal = calendario(todos, estado.periodo, estado.fecha, estado.programa, safeProgramas(), new Date(), estado.mesAnio);
     estado.programa = cal.programa;
-    const panel = estado.dia && cal.vista === 'mes' && !cal.sinProgramas ? panelDia(todos, new Date(estado.dia), cal.programa) : null;
+    const panel = estado.dia && cal.vista === 'mes' && !cal.sinProgramas ? panelDia(todos, new Date(estado.dia), cal.programa, sim.programas()) : null;
     const secCal = seccion(null, calendarioEjecucion(cal, {
       diaElegido: estado.dia ? (() => { const x = new Date(estado.dia); return `${x.getFullYear()}-${x.getMonth()}-${x.getDate()}`; })() : null,
       alDia: (f) => { estado.dia = f.getTime(); pintar(); },
@@ -162,7 +163,10 @@ export function crear() {
     const bI = crearBotonPildora({ texto: t('reportes.accion_imprimir_resumen'), primario: true, alPulsar: avisoNoDisponible });
     const bR = crearBotonPildora({ texto: t('reportes.accion_enviar_resumen'), alPulsar: avisoNoDisponible });
     const bC = crearBotonPildora({ texto: t('reportes.accion_enviar_consolidado'), alPulsar: avisoNoDisponible });
-    const secAcc = seccion(t('reportes.seccion_acciones'), h('div', { class: 'rp-acciones' }, bI.el, bR.el, bC.el));
+    const bF = ['admin', 'ingeniero'].includes(rol()) ? crearBotonPildora({ texto: t('informes_correo.boton_fallos'),
+      alPulsar: () => abrirModalConfirmacion({ titulo: t('informes_correo.fallos_titulo'), cuerpo: t('informes_correo.confirmar_fallos'),
+        textoAccion: t('menu.enviar_correo'), alAceptar: avisoNoDisponible }) }) : null;
+    const secAcc = seccion(t('reportes.seccion_acciones'), h('div', { class: 'rp-acciones' }, bI.el, bR.el, bC.el, bF?.el));
     secAcc.classList.add('rp-sec-acciones');
 
     dash.replaceChildren(secInd, secDona, secArea, secProg, secCal, secCausas, tres, secAcc);

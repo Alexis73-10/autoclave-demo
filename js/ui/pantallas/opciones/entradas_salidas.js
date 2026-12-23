@@ -41,6 +41,10 @@ export function crear(ctx) {
 
   const puedeProbar = () => p.editar && ESTADOS_EDICION.includes(ctx.maquina());
   function salirPrueba() { prueba = false; for (const k of Object.keys(forzadas)) delete forzadas[k]; clearTimeout(inactividad); pintar(); }
+  function confirmarSalirPrueba(siguiente = null, alDescartar = null) {
+    abrirDialogoConfirmacion({ mensaje: `${t('io.ui.confirmar_salir_titulo')}\n\n${t('io.ui.confirmar_salir_texto')}`,
+      textoConfirmar: t('io.ui.salir_prueba'), alConfirmar: () => { salirPrueba(); siguiente?.(); }, alDescartar });
+  }
   function actividad() { clearTimeout(inactividad); if (prueba) inactividad = setTimeout(salirPrueba, 5 * 60000); }
 
   // valores
@@ -107,7 +111,7 @@ export function crear(ctx) {
         h('span', { text: `${t('io.ui.presion_camara')}: ${presTxt(sim.estado.sensores?.pres_camara) ?? '—'}` }))
       : null;
     const boton = crearBotonFormulario({ texto: prueba ? t('io.ui.salir_prueba') : t('io.ui.habilitar_prueba'), primario: !prueba, habilitado: prueba || puedeProbar(), alPulsar: () => {
-      if (prueba) { salirPrueba(); return; }
+      if (prueba) { confirmarSalirPrueba(); return; }
       abrirDialogoConfirmacion({ mensaje: `${t('io.ui.dialogo_titulo')}\n\n${t('io.ui.dialogo_texto')}`, textoConfirmar: t('io.ui.continuar'), alConfirmar: () => { prueba = true; actividad(); ctx.bitacora('modo_prueba_entra', {}); pintar(); } });
     } });
     return h('div', { class: 'op-es-salidas' }, cabecera, boton.el, !prueba && !puedeProbar() ? h('div', { class: 'op-nota', text: t('io.ui.sin_permiso_prueba') }) : null, aviso,
@@ -157,7 +161,10 @@ export function crear(ctx) {
     function guardarCal(gan, off) { const c = leer('op_cal', {}); c[k] = { gan, off, ms: Date.now(), previa: c[k] ?? null }; guardar('op_cal', c); ctx.bitacora('calibracion_atm_ok', { entidad: t(`io.ai.${texto}`) }); ctx.avisar(t('io.ui.cal_aplicar')); vistaCal = null; pintar(); }
     function confirmarAplicar() {
       const r = calc(); if (!r) return;
-      if (Math.abs(r.gan - 1) > 0.05 || Math.abs(r.off) > 5) abrirDialogoConfirmacion({ mensaje: t('io.ui.cal_confirmar_titulo'), alConfirmar: () => guardarCal(r.gan, r.off) });
+      const fueraDeRango = Math.abs(r.gan - 1) > 0.05 || Math.abs(r.off) > 5;
+      if (fueraDeRango && ctx.maquina() === 'CICLO') { msg.textContent = t('io.err_forzada_en_ciclo'); return; }
+      if (fueraDeRango && ctx.rol !== 'ingeniero') { msg.textContent = t('io.err_implausible'); return; }
+      if (fueraDeRango) abrirDialogoConfirmacion({ mensaje: t('io.ui.cal_confirmar_titulo'), alConfirmar: () => guardarCal(r.gan, r.off) });
       else guardarCal(r.gan, r.off);
     }
     function puntoUI(i, rotulo) {
@@ -191,7 +198,10 @@ export function crear(ctx) {
   }
 
   const tabs = crearSelectorSegmentos({ valor: 'entradas', opciones: ['entradas', 'salidas', 'temperatura', 'presion'].map((v) => ({ valor: v, etiqueta: t(`io.ui.seg_${v}`) })),
-    alElegir: (v) => { segmento = v; pintar(); } });
+    alElegir: (v) => {
+      if (prueba && v !== 'salidas') { confirmarSalirPrueba(() => { segmento = v; pintar(); }, pintar); return; }
+      segmento = v; pintar();
+    } });
   const enlace = h('div', { class: 'op-nota', text: t('io.ui.enlace_ok') });
   const contenido = h('div', { class: 'op-es-contenido' });
 
@@ -213,6 +223,8 @@ export function crear(ctx) {
   });
   return {
     el: cuerpo,
+    modoPrueba: () => prueba,
+    confirmarSalirPrueba,
     atras() { if (vistaCal) { vistaCal = null; pintar(); return true; } return false; },
     destruir() { quitar(); clearTimeout(inactividad); },
   };

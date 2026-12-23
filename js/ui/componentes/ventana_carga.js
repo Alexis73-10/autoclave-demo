@@ -19,6 +19,8 @@ const CATALOGO_DEMO = [
 
 const vacia = () => ({ lote: '', elementos: [] });
 export function cargaActual() { return leer('carga', vacia()); }
+export function cargaCompleta() { const c = cargaActual(); return !!c.lote && c.elementos.length > 0; }
+export function vaciarCarga() { guardar('carga', vacia()); }
 
 /** Resumen para el botón Carga: «Lote L · n elementos» o «Carga: sin registrar». */
 export function resumenCarga() {

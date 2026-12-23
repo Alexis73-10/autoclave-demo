@@ -21,7 +21,8 @@ export function instalarSonidos() {
   if (sonidosInstalados) return;
   sonidosInstalados = true;
   on('alarma-nueva', (a) => { if (a && (a.nivel === 'alta' || !a.nivel)) tocar('alta'); });
-  on('ciclo-terminado', () => tocar('fin'));
+  on('ciclo-terminado', (c) => { if (c?.resultado === 'exitoso') tocar('fin'); });
+  on('camara-segura-tras-fallo', () => tocar('fallo'));
 }
 
 /** Fondo (FondoApp): imagen en claro, gradiente radial en oscuro (CSS). */

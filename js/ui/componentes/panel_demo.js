@@ -21,11 +21,13 @@ const TX = {
   es: { titulo: 'Panel de la demo', cerrar: 'Cerrar', idioma: 'Idioma', tema: 'Modo oscuro', activar: 'Activar', desactivar: 'Desactivar',
     fallos: 'Fallos provocables', soloCiclo: 'Solo durante un ciclo', sinFallos: 'Sin fallos disponibles',
     reiniciar: 'Reiniciar los datos de la demo', confirmar: 'Tocar de nuevo para confirmar', version: 'Versión de la demo',
-    disparado: 'Fallo provocado', fases: 'Fases' },
+    disparado: 'Fallo provocado', fases: 'Fases',
+    soloReposo: 'Solo sin ciclo en marcha', alCerrar: 'Se verá al cerrar la puerta', noAplica: 'No aplica en este momento' },
   en: { titulo: 'Demo panel', cerrar: 'Close', idioma: 'Language', tema: 'Dark mode', activar: 'Turn on', desactivar: 'Turn off',
     fallos: 'Faults you can trigger', soloCiclo: 'Only during a cycle', sinFallos: 'No faults available',
     reiniciar: 'Reset the demo data', confirmar: 'Tap again to confirm', version: 'Demo version',
-    disparado: 'Fault triggered', fases: 'Phases' },
+    disparado: 'Fault triggered', fases: 'Phases',
+    soloReposo: 'Only with no cycle running', alCerrar: 'It will show when the door is closed', noAplica: 'Not applicable right now' },
 };
 const tx = (k) => (TX[idioma()] ?? TX.es)[k];
 
@@ -46,14 +48,18 @@ export function abrirPanelDemo() {
     if (!fallos.length) { lista.append(h('div', { class: 'pd-vacio', text: tx('sinFallos') })); return; }
     for (const f of fallos) {
       const solo = Array.isArray(f.fases) && f.fases.length > 0;
-      const habilitado = !solo || estado.maquina === 'CICLO';
+      const habilitado = f.reposo ? estado.maquina !== 'CICLO' : !solo || estado.maquina === 'CICLO';
+      const restriccion = f.reposo ? tx('soloReposo') : solo ? tx('soloCiclo') : '';
       const fila = h('button', { class: `pd-fallo${habilitado ? '' : ' pd-deshabilitado'}`, disabled: !habilitado,
         onclick: () => {
-          try { sim.dispararFallo(f.codigo); aviso(`${tx('disparado')}: ${f.codigoVisible ?? f.codigo}`); } catch (e) { console.warn('[demo] fallo', e); }
+          try {
+            const r = sim.dispararFallo(f.codigo);
+            aviso(`${r === 'al_cerrar' ? tx('alCerrar') : r ? tx('noAplica') : tx('disparado')}: ${f.codigoVisible ?? f.codigo}`);
+          } catch (e) { console.warn('[demo] fallo', e); }
         } },
         h('span', { class: 'pd-fallo-cod', text: f.codigoVisible ?? f.codigo }),
         h('span', { class: 'pd-fallo-txt' }, h('span', { class: 'pd-fallo-tit', text: f.titulo ?? '' }),
-          h('span', { class: 'pd-fallo-efe', text: [f.efecto, solo && !habilitado ? tx('soloCiclo') : ''].filter(Boolean).join(' · ') })));
+          h('span', { class: 'pd-fallo-efe', text: [f.efecto, habilitado ? '' : restriccion].filter(Boolean).join(' · ') })));
       lista.append(fila);
     }
   };

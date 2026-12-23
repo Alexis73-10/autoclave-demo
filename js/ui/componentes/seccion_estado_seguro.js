@@ -27,7 +27,9 @@ export function seguridadDe(e) {
   const po = e?.paro && typeof e.paro === 'object' ? e.paro : null;
   const paro = !!(po ? po.activo : (e?.paroActivo ?? e?.paro));
   const confirmar = !paro && !!(po ? po.requiereConfirmacion : e?.confirmacionParo);
-  const noAbrir = !paro && e?.camaraSegura === false;
+  // Con el ciclo en marcha la cámara nunca es segura: la fila sobra hasta que hay resultado.
+  const cicloEnCurso = e?.maquina === 'CICLO' && !e.ciclo?.resultado;
+  const noAbrir = !paro && !cicloEnCurso && e?.camaraSegura === false;
   const modoPrueba = !!(e?.modoPrueba ?? e?.modo_prueba);
   const cEm = (paro || confirmar) ? 1 : 0;
   const cAl = noAbrir ? 1 : 0;

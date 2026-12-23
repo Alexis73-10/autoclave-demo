@@ -23,13 +23,15 @@ import { t, idioma } from '../core/i18n.js';
 import { leer, guardar, borrar } from '../core/almacen.js';
 import { Planta, Corrida, controlReposo, duracionNominal, DT_MAX, EQUIPO, FASE_UI } from './ciclo.js';
 import * as P from './programas.js';
-import { FALLOS, fallo as defFallo, datosAlarma, codigoVisible, formatearPlantilla, MOTIVO_NO_REGISTRADO } from './fallos.js';
+import { FALLOS, fallo as defFallo, datosAlarma, codigoVisible, formatearPlantilla } from './fallos.js';
 import * as historial from './historial.js';
 
 const DURACION_OBJETIVO_S = 180;   // ≈3 min reales por ciclo
 const VEL_REPOSO = 4;
 const TICK_MS = 100;
 const T_PUERTA_MS = 2500;
+const T_CIERRE_S = 60;             // timeout_puerta de fábrica (solo texto; la espera de la demo es corta)
+const T_EMPAQUE_MS = 10000;        // cuánto tarda el empaque en recuperar la presión (PUE-10)
 const CLAVE_PROGRAMA = 'sim:programa';
 
 function leerVelParam() {
@@ -49,8 +51,12 @@ let corrida = null;
 let velCiclo = 1;
 let refsCiclo = {};
 let resultadoEmitido = false;
+let camaraSeguraEmitida = false;
 const puertas = { 1: 'CERRADA', 2: 'CERRADA' };
-const movPuerta = {};           // n -> {destino, hasta}
+const movPuerta = {};           // n -> {destino, hasta, fallo?}
+const falloPuerta = {};         // n -> código PUE activo en esa puerta
+let cerrarPuerta2 = false;
+let falloAlCerrar = null;       // PUE-06/09/10 pedido desde el panel, a la espera de un cierre
 let alarmas = [];               // globales
 let secAlarma = 1;
 let ultimoCiclo = null;
@@ -89,14 +95,20 @@ function traducirValores(valores = {}) {
 }
 function textoMotivo(motivo) {
   if (!motivo) return null;
-  if (motivo.noRegistrado) return MOTIVO_NO_REGISTRADO[idioma()] || MOTIVO_NO_REGISTRADO.es;
   return formatearPlantilla(t(motivo.clave), traducirValores(motivo.valores));
 }
+function textoSiExiste(clave) { const s = t(clave); return s === clave ? '' : s; }
 function descripcionAlarma(codigo, valores, motivo) {
   const v = traducirValores(valores);
   if (motivo) v.motivo = textoMotivo(motivo);
-  const pl = t(`alarmas.${codigo}.plantilla`);
-  return pl === `alarmas.${codigo}.plantilla` ? '' : formatearPlantilla(pl, v);
+  // La variante según la lectura (PUE-07, PUE-09) manda sobre la plantilla general
+  const pl = (valores?.lectura && textoSiExiste(`alarmas.${codigo}.plantilla_${valores.lectura}`)) || textoSiExiste(`alarmas.${codigo}.plantilla`);
+  return pl ? formatearPlantilla(pl, v) : '';
+}
+/** Acción según la causa del fallo de fase; sin variante, la general del código. */
+function accionAlarma(codigo, motivo) {
+  const causa = motivo?.clave?.split('.').pop();
+  return (causa && textoSiExiste(`alarmas.${codigo}.accion_${causa}`)) || t(`alarmas.${codigo}.accion`);
 }
 function textoMotivoCamara(mo) {
   const v = { ...mo.valores };
@@ -122,7 +134,7 @@ function quitarAlarmas(pred) { alarmas = alarmas.filter((a) => !pred(a)); }
 function vistaAlarma(a) {
   return { id: a.id, codigo: a.codigo, codigoVisible: codigoVisible(a.codigo), nivel: a.nivel,
     titulo: t(`alarmas.${a.codigo}.titulo`), descripcion: descripcionAlarma(a.codigo, a.valores, a.motivo),
-    accion: t(`alarmas.${a.codigo}.accion`), bloqueante: a.bloqueante, despeje: a.despeje,
+    accion: accionAlarma(a.codigo, a.motivo), bloqueante: a.bloqueante, despeje: a.despeje,
     aparecida: a.aparecida, reconocida: a.reconocida, enCiclo: a.enCiclo };
 }
 
@@ -140,8 +152,25 @@ function sincronizarAlarmasCiclo() {
   }
 }
 
+/** Sensor de puerta cerrada: con el empaque sin presión (PUE-10) la puerta sí lee cerrada. */
+const leeCerrada = (n) => puertas[n] === 'CERRADA' || (puertas[n] === 'ERROR' && falloPuerta[n] === 'PUE-10');
+
+/** Activa o despeja una alarma automática de puerta según la condición vigente. */
+function alarmaPuerta(codigo, activa, valores = {}) {
+  const act = alarmas.some((a) => a.codigo === codigo);
+  if (activa && !act) agregarAlarma({ codigo, valores });
+  else if (!activa && act) quitarAlarmas((a) => a.codigo === codigo);
+}
+
 function vigilarPuertasReposo() {
-  const abierta = [1, 2].find((n) => puertas[n] !== 'CERRADA');
+  const con = (codigo) => [1, 2].find((n) => falloPuerta[n] === codigo);
+  const puerta = (n) => ({ puerta: `puerta_${n}` });
+  alarmaPuerta('PUE-06', !!con('PUE-06'), puerta(con('PUE-06')));
+  alarmaPuerta('PUE-07', !!con('PUE-07'), { ...puerta(con('PUE-07')), lectura: 'ninguno' });
+  alarmaPuerta('PUE-08', maquina !== 'CICLO' && ![1, 2].some(leeCerrada));
+  alarmaPuerta('PUE-09', !!con('PUE-09'), { ...puerta(con('PUE-09')), segundos: T_CIERRE_S, lectura: 'reabierta' });
+  alarmaPuerta('PUE-10', !!con('PUE-10'), { ...puerta(con('PUE-10')), pres: 118, minimo: 300 });
+  const abierta = [1, 2].find((n) => !leeCerrada(n));
   const act = alarmas.find((a) => a.codigo === 'PUE-01');
   if (abierta && maquina !== 'CICLO' && !act) agregarAlarma({ codigo: 'PUE-01', valores: { puerta: `puerta_${abierta}` } });
   if ((!abierta || maquina === 'CICLO') && act) quitarAlarmas((a) => a.codigo === 'PUE-01');
@@ -164,6 +193,31 @@ function chaquetaEnBanda(m) {
   return m.pj != null && m.pj >= obj - rango && m.pj <= obj + rango;
 }
 
+/** Fin del recorrido de una puerta, con el fallo de cierre provocado si lo hay. */
+function terminarMovimiento(k, mv, ahora) {
+  delete movPuerta[k];
+  if (mv.fallo === 'PUE-06' || mv.fallo === 'PUE-09') {      // se vuelve a abrir sola
+    falloPuerta[k] = mv.fallo;
+    puertas[k] = 'ABRIENDO';
+    movPuerta[k] = { destino: 'ABIERTA', hasta: ahora + T_PUERTA_MS };
+    return;
+  }
+  if (mv.fallo === 'PUE-10') {                                // cerrada, a la espera del empaque
+    falloPuerta[k] = 'PUE-10';
+    puertas[k] = 'ERROR';
+    movPuerta[k] = { destino: 'CERRADA', hasta: ahora + T_EMPAQUE_MS };
+    return;
+  }
+  puertas[k] = mv.destino;
+  // PUE-06 se despeja al terminar de abrir; las demás, al quedar cerrada
+  if (mv.destino === 'CERRADA' || falloPuerta[k] === 'PUE-06') delete falloPuerta[k];
+  // La demo solo opera la puerta 1: tras PUE-08, la 2 se cierra sola como si lo hiciera el otro operador
+  if (k === 1 && mv.destino === 'CERRADA' && cerrarPuerta2) {
+    cerrarPuerta2 = false;
+    if (puertas[2] === 'ABIERTA') { puertas[2] = 'CERRANDO'; movPuerta[2] = { destino: 'CERRADA', hasta: ahora + 2 * T_PUERTA_MS }; }
+  }
+}
+
 function paso() {
   const ahora = Date.now();
   const dtReal = Math.min(1, Math.max(0, (ahora - ultimoTick) / 1000));
@@ -177,7 +231,7 @@ function paso() {
   // puertas (tiempo real)
   for (const k of [1, 2]) {
     const mv = movPuerta[k];
-    if (mv && ahora >= mv.hasta) { puertas[k] = mv.destino; delete movPuerta[k]; }
+    if (mv && ahora >= mv.hasta) terminarMovimiento(k, mv, ahora);
     planta.puertaAbierta[k] = puertas[k] !== 'CERRADA';
   }
   if (h > 0) {
@@ -197,6 +251,11 @@ function paso() {
       resultadoEmitido = true;
       const vista = vistaCiclo();
       queueMicrotask(() => emit('ciclo-terminado', vista));
+    }
+    // El zumbador del fallo suena una sola vez, cuando la cámara ya es segura
+    if (corrida.resultado && corrida.resultado !== 'exitoso' && corrida.entrega.entregada && !camaraSeguraEmitida) {
+      camaraSeguraEmitida = true;
+      queueMicrotask(() => emit('camara-segura-tras-fallo'));
     }
   } else {
     mOff = medirReposo();
@@ -227,7 +286,7 @@ function vistaCiclo() {
       tipo: tm.tipo, codigo: tm.codigo, codigoVisible: tm.codigo ? codigoVisible(tm.codigo) : null,
       titulo: tm.codigo ? t(`alarmas.${tm.codigo}.titulo`) : null,
       motivo: tm.codigo ? (tm.motivo ? textoMotivo(tm.motivo) : descripcionAlarma(tm.codigo, c.valores, null)) : null,
-      accion: tm.codigo ? t(`alarmas.${tm.codigo}.accion`) : null,
+      accion: tm.codigo ? accionAlarma(tm.codigo, tm.motivo) : null,
       valores: c.valores, fase: tm.fase, horaFin, canceladoPor: tm.canceladoPor,
       observaciones: c.observaciones.map((o) => ({ sensor: traducirValores({ sensor: o.sensor }).sensor, hora: c.horaReal(o.t), fase: o.fase })),
     };
@@ -243,7 +302,7 @@ function vistaCiclo() {
     resultado: c.resultado, terminacion,
     alarmasCiclo: c.alarmas.map((a) => ({ codigo: a.codigo, codigoVisible: codigoVisible(a.codigo), nivel: a.nivel,
       titulo: t(`alarmas.${a.codigo}.titulo`), descripcion: descripcionAlarma(a.codigo, a.valores, a.motivo),
-      accion: t(`alarmas.${a.codigo}.accion`), aparecida: c.horaReal(a.aparecida),
+      accion: accionAlarma(a.codigo, a.motivo), aparecida: c.horaReal(a.aparecida),
       resuelta: a.resuelta != null ? c.horaReal(a.resuelta) : null })),
     entrega: c.resultado ? {
       entregada: c.entrega.entregada, motivos: c.entrega.entregada ? [] : c.entrega.motivos.map(textoMotivoCamara),
@@ -280,9 +339,9 @@ function construirEstado(ahora) {
   const puertaSensor = corrida ? corrida.t < corrida.puertaSensorHasta : false;
   const entradas = {
     aire_comprimido: !fx.aireFalla, presion_agua: true,
-    puerta_1_cerrada: puertas[1] === 'CERRADA' && !puertaSensor, puerta_1_abierta: puertas[1] === 'ABIERTA',
-    puerta_2_cerrada: puertas[2] === 'CERRADA', puerta_2_abierta: puertas[2] === 'ABIERTA',
-    atrapamiento_puerta_1: false, atrapamiento_puerta_2: false,
+    puerta_1_cerrada: leeCerrada(1) && !puertaSensor, puerta_1_abierta: puertas[1] === 'ABIERTA',
+    puerta_2_cerrada: leeCerrada(2), puerta_2_abierta: puertas[2] === 'ABIERTA',
+    atrapamiento_puerta_1: falloPuerta[1] === 'PUE-06', atrapamiento_puerta_2: falloPuerta[2] === 'PUE-06',
     agua_bomba: true, agua_generador: true,
     paro_emergencia: !paroActivo,          // contacto NC: true = circuito cerrado (paro no pulsado)
     agua_camara: false, vapor_suministro: !fx.sinVapor, suministro_electrico: !sinEnergia,
@@ -315,6 +374,27 @@ function nombreUsuario(u) {
 }
 function publicar() { estado = construirEstado(Date.now()); emit('sim', estado); }
 
+/** Fallos de puerta del panel: null si ya se ve, 'al_cerrar' si se verá en el próximo cierre. */
+function dispararFalloPuerta(def) {
+  if (maquina === 'CICLO' || Object.keys(movPuerta).length) return 'no_aplica';
+  if (def.espera === 'cierre') {
+    falloAlCerrar = def.codigo;
+    const n = [1, 2].find((k) => puertas[k] === 'ABIERTA' || puertas[k] === 'ERROR');
+    if (!n) return 'al_cerrar';
+    sim.cerrarPuerta(n);
+    return null;
+  }
+  if (def.codigo === 'PUE-07') { puertas[1] = 'ERROR'; falloPuerta[1] = 'PUE-07'; }
+  else if (def.codigo === 'PUE-08') {
+    if (motivosReposo(mOff || medirReposo()).length) return 'no_aplica';   // con la cámara no segura no se abre
+    puertas[1] = 'ABIERTA'; puertas[2] = 'ABIERTA';
+    cerrarPuerta2 = true;
+    delete falloPuerta[1]; delete falloPuerta[2];
+  }
+  publicar();
+  return null;
+}
+
 // ── API pública ──────────────────────────────────────────────────────────────────────────
 export const sim = {
   get estado() { return estado || construirEstado(Date.now()); },
@@ -343,14 +423,16 @@ export const sim = {
 
   seleccionarPrograma(id) {
     if (maquina === 'CICLO') return 'sesion.error_generico';
-    if (!P.obtenerPrograma(id)) return 'sesion.error_generico';
+    const prog = P.obtenerPrograma(id);
+    if (!prog) return 'sesion.error_generico';
+    if (prog.habilitado === false) return 'ciclo.err_programa_no_seleccionable';
     programaId = id;
     guardar(CLAVE_PROGRAMA, id);
     publicar();
     return null;
   },
 
-  iniciarCiclo({ operador } = {}) {
+  iniciarCiclo({ operador, carga = null } = {}) {
     sim.ultimoRechazo = null;
     if (maquina === 'CICLO' || corrida) return 'sesion.error_generico';
     const abierta = [1, 2].find((k) => puertas[k] !== 'CERRADA');
@@ -359,16 +441,20 @@ export const sim = {
       sim.ultimoRechazo = { clave: 'alarmas.PUE-01.plantilla', params, texto: t('alarmas.PUE-01.plantilla', params) };
       return 'alarmas.PUE-01.titulo';
     }
-    if (!sim.estado.listo) return 'estados.no_preparado';
     const prog = P.obtenerPrograma(programaId);
-    if (!prog || prog.habilitado === false) return 'sesion.error_generico';
+    if (!prog || prog.habilitado === false) return 'ciclo.err_programa_no_seleccionable';
+    if (!sim.estado.listo) return 'estados.no_preparado';
+    const exigeCarga = P.valor(prog, 'globals', 'registro_carga_obligatorio') === true;
+    if (exigeCarga && !(carga?.lote && carga.elementos?.length)) return 'registro_carga.err_requerida';
     const nom = duracionNominal(prog);
     velCiclo = Math.max(1, nom.total / DURACION_OBJETIVO_S) * velParam;
     refsCiclo = nom.fases;
     resultadoEmitido = false;
+    camaraSeguraEmitida = false;
     vaciado = 'INACTIVO';
     corrida = new Corrida(planta, prog, { numero: historial.siguienteNumero(), operador: nombreUsuario(operador),
-      inicio: Date.now(), escalaReal: velCiclo });
+      inicio: Date.now(), escalaReal: velCiclo,
+      carga: exigeCarga ? { ...structuredClone(carga), impresion: P.valor(prog, 'globals', 'impresion_carga') } : null });
     maquina = 'CICLO';
     quitarAlarmas((a) => a.codigo === 'PUE-01');
     publicar();
@@ -408,6 +494,7 @@ export const sim = {
     if (!(n === 1 || n === 2)) return 'puerta.desconocida';
     if (maquina === 'CICLO') return 'puerta.no_permitida';
     if (puertas[n] === 'ABIERTA') return 'puerta.ya_abierta';
+    if (puertas[n] === 'ERROR') return 'puerta.no_permitida';   // en error solo acepta cerrar
     if (movPuerta[n]) { sim.ultimoRechazo = { clave: 'puerta.en_movimiento', params: { estado: puertas[n] } }; return 'puerta.en_movimiento'; }
     const otra = n === 1 ? 2 : 1;
     if (puertas[otra] !== 'CERRADA') {
@@ -433,7 +520,9 @@ export const sim = {
     if (puertas[n] === 'CERRADA') return 'puerta.ya_cerrada';
     if (movPuerta[n]) return 'puerta.en_movimiento';
     puertas[n] = 'CERRANDO';
-    movPuerta[n] = { destino: 'CERRADA', hasta: Date.now() + T_PUERTA_MS };
+    if (falloPuerta[n] === 'PUE-07') delete falloPuerta[n];
+    movPuerta[n] = { destino: 'CERRADA', hasta: Date.now() + T_PUERTA_MS, fallo: falloAlCerrar };
+    falloAlCerrar = null;
     publicar();
     return null;
   },
@@ -441,6 +530,7 @@ export const sim = {
   dispararFallo(codigo) {
     const def = defFallo(codigo);
     if (!def) return 'desconocido';
+    if (def.reposo) return dispararFalloPuerta(def);
     if (!corrida) return 'sin_ciclo';
     const r = corrida.inyectar(def);
     sincronizarAlarmasCiclo();
@@ -483,7 +573,8 @@ export const sim = {
       titulo: t(`alarmas.${f.codigo}.titulo`), accion: t(`alarmas.${f.codigo}.accion`),
       fases: f.fases.slice(), cargas: f.cargas || ['solido', 'liquido'], efecto: f.efecto,
       mecanismo: f.mecanismo[idioma()] || f.mecanismo.es,
-      aplicable: corrida ? corrida.aplicaFallo(f) : false,
+      reposo: !!f.reposo,
+      aplicable: f.reposo ? !corrida : corrida ? corrida.aplicaFallo(f) : false,
     }));
   },
 
@@ -495,7 +586,8 @@ export const sim = {
     vaciado = 'INACTIVO';
     ultimoCiclo = null;
     planta = new Planta();
-    for (const k of [1, 2]) { puertas[k] = 'CERRADA'; delete movPuerta[k]; }
+    for (const k of [1, 2]) { puertas[k] = 'CERRADA'; delete movPuerta[k]; delete falloPuerta[k]; }
+    falloAlCerrar = null; cerrarPuerta2 = false;
     historial.borrarHistorial();
     P.restaurarFabrica();
     borrar(CLAVE_PROGRAMA);
