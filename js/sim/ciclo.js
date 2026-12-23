@@ -44,7 +44,9 @@ const G_CHAQUETA = 4.0;   // kPa/s vapor de chaqueta
 const TAU_CAL = 4;        // s, sonda en cámara hacia Tsat(pv) al calentar
 const TAU_EVAP = 10;      // s, enfriamiento por evaporación al bajar la presión
 const TAU_AMB = 900;      // s, cámara sin vapor hacia la temperatura de pared
-const TAU_LIQ = 130;      // s, carga líquida al calentar
+const TAU_LIQ = 240;      // s, carga líquida al calentar (la sonda de cámara va dentro del líquido)
+const TAU_REF_FRIO = 90;  // s, vapor de la cámara al enfriar con agua de chaqueta o sin vapor
+const PESO_LIQ = 0.45;    // cuánto sostiene el líquido caliente la temperatura del vapor al enfriar
 const TAU_ENF = 1100;     // s, carga líquida con agua de chaqueta
 const T_AGUA = 35;
 const OFFSET_SONDA = 0.35; // K: la sonda Principal (en la carga) queda bajo la saturación en régimen
@@ -84,9 +86,9 @@ export class Planta {
     this.atm = atm;
     this.paire = atm;          // presión parcial de aire (no condensables)
     this.pv = 0;               // presión parcial de vapor
-    this.T = preparada ? 48 : 27;   // sonda Principal (cámara o carga)
+    this.T = preparada ? 48 : 27;   // sonda Principal: en la cámara o, con líquidos, dentro de la carga
     this.T2 = this.T - 0.2;
-    this.Tref = this.T - 0.3;
+    this.Tref = this.T - 0.3;       // sonda de referencia: fija, mide el vapor de la cámara
     this.Pj = preparada ? 300 : 180;
     this.Td = preparada ? 40 : 26;
     this.humedo = false;
@@ -162,7 +164,7 @@ export class Planta {
       else if (ts != null && ts > this.T) this.T += (ts - this.T) * Math.min(1, dt / TAU_LIQ);
       else this.T += (tPared - this.T) * dt / 3000;
       if (o.agua_chaqueta) {            // el vapor de la cámara condensa sobre las paredes frías
-        const pe = psat(Math.max(1, this.T - 5)) ?? 0;
+        const pe = psat(Math.max(1, this.Tref)) ?? 0;
         if (this.pv > pe) this.pv += (pe - this.pv) * Math.min(1, dt / 15);
       }
     } else {
@@ -173,7 +175,16 @@ export class Planta {
     }
     if (fx.retenerCaliente > 0 && this.T < fx.retenerCaliente) this.T = fx.retenerCaliente;
     this.T2 += (this.T - 0.2 - this.T2) * Math.min(1, dt / 6);
-    this.Tref += (this.T - 0.3 - this.Tref) * Math.min(1, dt / 8);
+    if (!this.liquido) this.Tref += (this.T - 0.3 - this.Tref) * Math.min(1, dt / 8);
+    else if (!o.agua_chaqueta && ts != null && ts > this.Tref) {
+      this.Tref += (ts - this.Tref) * Math.min(1, dt / TAU_CAL);        // sigue al vapor, sin la inercia del líquido
+    } else if (!o.agua_chaqueta && ts != null && ts > this.T) {
+      this.Tref += (ts - this.Tref) * Math.min(1, dt / TAU_EVAP);
+    } else {
+      // Sin vapor que la caliente: entre la pared y el líquido, que se enfría más lento
+      const frio = o.agua_chaqueta ? T_AGUA : tPared;
+      this.Tref += (frio + PESO_LIQ * (this.T - frio) - this.Tref) * dt / TAU_REF_FRIO;
+    }
     // Drenaje
     const tdObj = (o.descompresion_rapida || o.descompresion_lenta) && this.P > atm + 5
       ? Math.min(this.T, 100) - 4 : clamp(this.T * 0.6, 30, 55);
