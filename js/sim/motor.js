@@ -509,6 +509,7 @@ export const sim = {
     }
     puertas[n] = 'ABRIENDO';
     movPuerta[n] = { destino: 'ABIERTA', hasta: Date.now() + T_PUERTA_MS };
+    if (planta.liquido) planta.T = planta.Tref + 0.3;   // la sonda sale del líquido y vuelve a medir la cámara
     planta.liquido = false;    // se descarga la carga
     publicar();
     return null;
