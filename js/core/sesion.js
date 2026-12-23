@@ -1,5 +1,5 @@
 // Sesión y usuarios de DEMOSTRACIÓN. No son cuentas del software real: ni nombres,
-// ni contraseñas, ni hashes vienen del repo. PIN de todas las cuentas: 1234 (visible en Login).
+// ni contraseñas, ni hashes vienen del repo. PIN de todas las cuentas: 1234.
 // Roles reales del software (auth/roles.py): admin, ingeniero, tecnico.
 import { leer, guardar } from './almacen.js';
 import { emit } from './eventos.js';

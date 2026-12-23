@@ -1,20 +1,15 @@
-// Login (Pantallas/Login.qml): usuario y contraseña con el teclado en pantalla. En la demo muestra, de forma
-// discreta, qué usuarios existen y el PIN. Al entrar va a Opciones. En horizontal, identidad a la izquierda
+// Login (Pantallas/Login.qml): usuario y contraseña con el teclado en pantalla.
+// Al entrar va a Opciones. En horizontal, identidad a la izquierda
 // y formulario a la derecha (CSS de sesion_ui). El campo en edición se pasa al teclado (campo) para que
 // nunca quede tapado.
 import { h } from '../../core/dom.js';
-import { t, idioma } from '../../core/i18n.js';
+import { t } from '../../core/i18n.js';
 import { leer, guardar } from '../../core/almacen.js';
-import { iniciarSesion, PIN_DEMO } from '../../core/sesion.js';
+import { iniciarSesion } from '../../core/sesion.js';
 import { abrirAlfanumerico, cerrarTeclado } from '../../core/teclado.js';
 import * as router from '../../core/router.js';
 import { irAPrincipal } from '../../app.js';
 import { crearMarcoSesion, bloqueIdentidad, campoEntrada, botonPrincipal } from '../componentes/sesion_ui.js';
-
-const TX_DEMO = {
-  es: `Demo: admin, ingeniero o tecnico · PIN ${PIN_DEMO}`,
-  en: `Demo: admin, ingeniero or tecnico · PIN ${PIN_DEMO}`,
-};
 
 export function crear() {
   const marco = crearMarcoSesion({ alAtras: () => router.pop(), alInicio: () => irAPrincipal() });
@@ -44,8 +39,7 @@ export function crear() {
 
   const formulario = h('div', { class: 'ss-formulario' }, campoUsuario.el, campoClave.el, casilla, boton, mensaje, enlace, ayuda);
   const grilla = h('div', { class: 'ss-grilla' }, bloqueIdentidad(t('sesion.titulo_login'), t('sesion.subtitulo_login')), formulario);
-  const demo = h('div', { class: 'ss-demo', text: TX_DEMO[idioma()] ?? TX_DEMO.es });
-  marco.tarjeta.contenido.append(grilla, demo);
+  marco.tarjeta.contenido.append(grilla);
 
   function pintar() {
     campoUsuario.fijar(estado.usuario);
