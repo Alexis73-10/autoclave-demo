@@ -1,7 +1,7 @@
 // GENERADO por herramientas/generar_sw.py — no editar a mano.
 // Service worker cache-first: precachea todos los archivos al instalar; la demo funciona
 // completa sin red después de abrirla una vez con internet.
-const VERSION = '1.2.2';
+const VERSION = '1.2.3';
 const CACHE = 'autoclave-demo-' + VERSION;
 const ARCHIVOS = [
   './',
@@ -186,7 +186,6 @@ const ARCHIVOS = [
   './js/ui/componentes/fondo_app.js',
   './js/ui/componentes/grafica_ciclo.js',
   './js/ui/componentes/grafica_ejes.js',
-  './js/ui/componentes/grafica_mini.js',
   './js/ui/componentes/indicador_puerta.js',
   './js/ui/componentes/lista_ciclos.js',
   './js/ui/componentes/menu_iconos.js',

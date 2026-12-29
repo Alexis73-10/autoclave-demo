@@ -415,16 +415,9 @@ html[data-tam="s"] .mn-lc-fila { font-size: var(--t-s); }
 .mn-detalle-acciones { display: flex; justify-content: flex-end; flex: none; }
 .mn-grafica { flex: 1; min-height: 14rem; display: flex; flex-direction: column; background: var(--c-fondo-tarjeta); border: 2px solid var(--c-grafica-borde);
   border-radius: var(--radio-l); padding: var(--e-3) var(--e-3) var(--e-1); }
+.mn-grafica-ciclo { position: relative; flex: 1 0 auto; min-height: 17rem; }
+.mn-grafica-ciclo .fc-gr-area { flex-basis: 0; }
 .mn-grafica-vacia { flex: 1; display: flex; align-items: center; justify-content: center; font: 500 var(--t-m) var(--familia); color: var(--c-texto-secundario); }
-.mn-g-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-1) var(--e-5); padding: 0 var(--e-2); flex: none; }
-.mn-g-titulo { font: 700 var(--t-m)/1.3 var(--familia); color: var(--c-grafica-titulo); letter-spacing: 0.04em; }
-.mn-g-leyenda { display: flex; flex-wrap: wrap; gap: var(--e-1) var(--e-4); font: 400 var(--t-s)/1.3 var(--familia); color: var(--c-grafica-texto); }
-.mn-g-item { display: inline-flex; align-items: center; gap: 0.4em; }
-.mn-g-item i { width: 0.8rem; height: 0.8rem; border-radius: 50%; display: inline-block; }
-.mn-g-area { position: relative; flex: 1; min-height: 9rem; }
-.mn-g-area svg { position: absolute; left: 0; top: 0; pointer-events: none; }
-.mn-g-eje { font-family: var(--familia); font-weight: 500; fill: var(--c-grafica-texto-eje); }
-.mn-g-unidad { font-family: var(--familia); font-weight: 500; fill: var(--c-grafica-titulo-eje); }
 
 /* ── Reportes ─────────────────────────────────────────────────────────── */
 .rp-titulo { flex: none; text-align: center; font: 600 clamp(var(--t-l), 3.25vmin, 2.45rem)/1.2 var(--familia); color: var(--c-texto-sobre-accion);

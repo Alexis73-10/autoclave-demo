@@ -89,8 +89,8 @@ export function crear() {
 
   // ── ventanas ──────────────────────────────────────────────────────────
   /** Vista de detalle con «Volver» dentro de una ventana (las gráficas se limpian al cerrar). */
-  function vistaDetalle(registro, alVolver) {
-    const d = crearDetalleCiclo({ registro, alVerTirilla: verTirilla });
+  function vistaDetalle(registro, alVolver, alCerrar) {
+    const d = crearDetalleCiclo({ registro, alVerTirilla: verTirilla, alCerrar });
     const nodo = h('div', { class: 'mn-vista mn-vista-detalle desplazable' }, alVolver ? volver(alVolver) : null, d.el);
     nodo._destruir = d.destruir;
     return nodo;
@@ -100,9 +100,9 @@ export function crear() {
     const r = ciclosTodos()[0];
     let vista = null;
     abrirVentanaMenu({ titulo: t('menu.ventana_ultimo_ciclo'), altoTarjeta: 1500, alCerrar: () => vista?._destruir?.(),
-      contenido: () => {
+      contenido: (zona, api) => {
         if (!r) return h('div', { class: 'mn-vacio', text: t('menu.sin_ciclos') });
-        vista = vistaDetalle(r, null);
+        vista = vistaDetalle(r, null, api.cerrar);
         return vista;
       } });
   }
@@ -122,7 +122,7 @@ export function crear() {
   function abrirCiclosHoy() {
     let detalle = null;
     abrirVentanaMenu({ titulo: t('menu.ventana_ciclos_hoy'), altoTarjeta: 1500, alCerrar: () => detalle?._destruir?.(),
-      contenido: (zona) => {
+      contenido: (zona, api) => {
         const lista = crearListaCiclos({ seleccionable: true, alElegir: (f) => mostrar(f) });
         const filas = ciclosTodos().filter((c) => mismoDia(new Date(c.inicio), new Date())).map(filaDeRegistro);
         lista.fijar(filas);
@@ -130,7 +130,7 @@ export function crear() {
         const vistaLista = h('div', { class: 'mn-vista' }, lista.el);
         function mostrar(f) {
           vistaLista.classList.add('oculto');
-          detalle = vistaDetalle(f.registro, () => { detalle._destruir?.(); detalle.remove(); detalle = null; vistaLista.classList.remove('oculto'); });
+          detalle = vistaDetalle(f.registro, () => { detalle._destruir?.(); detalle.remove(); detalle = null; vistaLista.classList.remove('oculto'); }, api.cerrar);
           zona.append(detalle);
         }
         return vistaLista;
@@ -148,7 +148,7 @@ export function crear() {
     let fecha = new Date();
     let detalle = null;
     abrirVentanaMenu({ titulo: t('menu.ventana_historial'), altoTarjeta: 1500, alCerrar: () => detalle?._destruir?.(),
-      contenido: (zona) => {
+      contenido: (zona, api) => {
         const sel = crearSelectorPeriodo({ periodo, rotulo: '', esActual: true,
           alElegir: (p) => { periodo = p; fecha = new Date(); pintar(); },
           alMover: (n) => { fecha = desplazar(periodo, fecha, n); pintar(); } });
@@ -173,7 +173,7 @@ export function crear() {
         }
         function mostrar(f) {
           vistaLista.classList.add('oculto');
-          detalle = vistaDetalle(f.registro, () => { detalle._destruir?.(); detalle.remove(); detalle = null; vistaLista.classList.remove('oculto'); });
+          detalle = vistaDetalle(f.registro, () => { detalle._destruir?.(); detalle.remove(); detalle = null; vistaLista.classList.remove('oculto'); }, api.cerrar);
           zona.append(detalle);
         }
         pintar();
