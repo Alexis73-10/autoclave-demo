@@ -13,7 +13,7 @@ import { t } from '../../core/i18n.js';
 import { on } from '../../core/eventos.js';
 import * as router from '../../core/router.js';
 import { hayModalAbierto, cerrarModales } from '../../core/capas.js';
-import { usuarioActual } from '../../core/sesion.js';
+import { usuarioActual, rol } from '../../core/sesion.js';
 import { sim } from '../../sim/motor.js';
 import { abrirConfiguracion } from '../../app.js';
 import { fijarTexto, mascara, fReloj, fMmSs, dos, loc, encajarTodo } from '../componentes/_ciclo_util.js';
@@ -24,6 +24,8 @@ import { abrirPanelEquipo } from '../componentes/panel_equipo.js';
 import { crearSeccionEstadoSeguro } from '../componentes/seccion_estado_seguro.js';
 import { crearBarraFases } from '../componentes/barra_fases.js';
 import { crearGraficaCiclo } from '../componentes/grafica_ciclo.js';
+import { crearDiagramaTuberia } from '../componentes/diagrama_tuberia.js';
+import { crearSelectorSegmentos } from '../componentes/selector_segmentos.js';
 import { crearPanelFinCiclo, armarFin } from '../componentes/panel_fin_ciclo.js';
 import { crearDeslizador } from '../componentes/deslizador.js';
 import { abrirModalConfirmacion } from '../componentes/modal_confirmacion.js';
@@ -72,6 +74,16 @@ export function crear() {
 
   // ---- gráfica / panel de fin (misma ranura) ----
   const grafica = crearGraficaCiclo({ alPantallaCompleta: () => abrirPantallaCompleta() });
+  // Vista «Tubería»: solo con sesión de técnico o ingeniero; sin ella la pantalla queda como siempre
+  const tuberia = crearDiagramaTuberia({ alAmpliar: () => abrirPantallaCompleta('tuberia') });
+  tuberia.el.classList.add('oculto');
+  const crearSelector = () => crearSelectorSegmentos({ valor: 'grafica', alElegir: (v) => { verTuberia = v === 'tuberia'; pintar(sim.estado); },
+    opciones: [{ valor: 'grafica', etiqueta: loc({ es: 'Gráfica', en: 'Graph' }) }, { valor: 'tuberia', etiqueta: loc({ es: 'Tubería', en: 'Piping' }) }] });
+  const selGrafica = crearSelector(), selTuberia = crearSelector();
+  const cajaSelGrafica = h('div', { class: 'dtb-selector' }, selGrafica.el);
+  tuberia.ranuraTitulo.append(h('div', { class: 'dtb-selector' }, selTuberia.el));
+  let verTuberia = false, conSelector = false, enPantalla = false, vistaSelPrevia = 'grafica';
+  const puedeTuberia = () => ['tecnico', 'ingeniero'].includes(rol());
   let vistaGrafica = false, verObservaciones = false;
   const panelFin = crearPanelFinCiclo({ alVerGrafica: () => {
     if (cargaNoEsteril) { vistaGrafica = true; regreso.reiniciar(); } else verObservaciones = false;
@@ -82,7 +94,7 @@ export function crear() {
   // tarjeta de seguridad superpuesta (paro y confirmación: grupo emergencia)
   const seguridad = crearSeccionEstadoSeguro({ grupo: 'emergencia' });
   const tarjetaSeg = h('div', { class: 'fc-tarjeta-seguridad desplazable oculto' }, seguridad.el);
-  const ranuraGraf = h('div', { class: 'fc-cic-graf' }, grafica.el, panelFin.el, tarjetaSeg);
+  const ranuraGraf = h('div', { class: 'fc-cic-graf' }, grafica.el, tuberia.el, panelFin.el, tarjetaSeg);
 
   // píldora de fin de ciclo (en la cabecera de la gráfica, a la izquierda de «Tiempos»)
   const txtPildora = h('span');
@@ -150,19 +162,21 @@ export function crear() {
   quitar.push(() => document.fonts?.removeEventListener?.('loadingdone', alCargarFuente));
 
   // ---- pantalla completa de la gráfica ----
-  let capaCompleta = null, graficaCompleta = null;
-  function abrirPantallaCompleta() {
+  let capaCompleta = null, graficaCompleta = null, tuberiaCompleta = null;
+  function abrirPantallaCompleta(vista = 'grafica') {
     if (capaCompleta) return;
-    graficaCompleta = crearGraficaCiclo({ pantallaCompleta: true, alCerrar: cerrarPantallaCompleta });
-    capaCompleta = h('div', { class: 'fc-capa-completa' }, crearFondo(), graficaCompleta.el);
+    if (vista === 'tuberia') tuberiaCompleta = crearDiagramaTuberia({ pantallaCompleta: true, alCerrar: () => { cerrarPantallaCompleta(); pintar(sim.estado); } });
+    else graficaCompleta = crearGraficaCiclo({ pantallaCompleta: true, alCerrar: cerrarPantallaCompleta });
+    capaCompleta = h('div', { class: 'fc-capa-completa' }, crearFondo(), (tuberiaCompleta ?? graficaCompleta).el);
     raiz.append(capaCompleta);
     raiz.classList.add('con-completa');
     const c = sim.estado.ciclo;
-    if (c) graficaCompleta.fijar({ serie: c.serie || [], tiempos: c.fases || [], tiempoActualS: c.transcurridoS });
+    if (c) graficaCompleta?.fijar({ serie: c.serie || [], tiempos: c.fases || [], tiempoActualS: c.transcurridoS });
     pintar(sim.estado);
   }
   function cerrarPantallaCompleta() {
-    graficaCompleta?.destruir(); capaCompleta?.remove(); capaCompleta = null; graficaCompleta = null;
+    graficaCompleta?.destruir(); tuberiaCompleta?.destruir(); capaCompleta?.remove();
+    capaCompleta = null; graficaCompleta = null; tuberiaCompleta = null;
     raiz.classList.remove('con-completa');
   }
 
@@ -241,13 +255,25 @@ export function crear() {
     tParam.fijar(prog, e.sensores, vigente);
 
     // gráfica (a lo sumo 4 veces por segundo) o panel
-    grafica.el.classList.toggle('oculto', panelVisible);
+    const permiteTub = puedeTuberia();
+    if (!permiteTub) { verTuberia = false; if (tuberiaCompleta) cerrarPantallaCompleta(); }
+    if (permiteTub !== conSelector) { conSelector = permiteTub; grafica.fijarTitulo(permiteTub ? cajaSelGrafica : null); }
+    const vistaTub = verTuberia && !panelVisible;
+    const vistaSel = verTuberia ? 'tuberia' : 'grafica';
+    if (vistaSel !== vistaSelPrevia) { vistaSelPrevia = vistaSel; selGrafica.actualizar({ valor: vistaSel }); selTuberia.actualizar({ valor: vistaSel }); }
+    grafica.el.classList.toggle('oculto', panelVisible || vistaTub);
+    tuberia.el.classList.toggle('oculto', !vistaTub);
+    const ranuraPildora = vistaTub ? tuberia.extra : grafica.extra;
+    if (pildora.parentNode !== ranuraPildora) ranuraPildora.append(pildora);
+    if (vistaTub) tuberia.fijar(e);
+    tuberia.fijarVisible(vistaTub && enPantalla && !tuberiaCompleta);
+    if (tuberiaCompleta) { tuberiaCompleta.fijar(e); tuberiaCompleta.fijarVisible(enPantalla); }
     panelFin.el.classList.toggle('oculto', !panelVisible);
     const ahora = performance.now();
     if (ahora - ultimoPintado > 250) {
       ultimoPintado = ahora;
       const datos = { serie: c.serie || [], tiempos: c.fases || [], tiempoActualS: c.transcurridoS };
-      if (!panelVisible) grafica.fijar(datos);
+      if (!panelVisible && !vistaTub) grafica.fijar(datos);
       graficaCompleta?.fijar(datos);
     }
     if (panelVisible) {
@@ -297,14 +323,14 @@ export function crear() {
     if (!puede && modalConfirmar) { modalConfirmar.cerrar(); modalConfirmar = null; }
   }
   pintar(sim.estado);
-  quitar.push(on('sim', pintar));
+  quitar.push(on('sim', pintar), on('sesion', () => pintar(sim.estado)));
 
   return {
     el: raiz,
-    alMostrar() { fases.fijarVisible(true); pintar(sim.estado); requestAnimationFrame(ajustar); },
-    alOcultar() { fases.fijarVisible(false); },
+    alMostrar() { enPantalla = true; fases.fijarVisible(true); pintar(sim.estado); requestAnimationFrame(ajustar); },
+    alOcultar() { enPantalla = false; fases.fijarVisible(false); tuberia.fijarVisible(false); tuberiaCompleta?.fijarVisible(false); },
     destruir() {
-      quitar.forEach((q) => q()); enc.destruir(); fases.destruir(); grafica.destruir(); desl.destruir();
+      quitar.forEach((q) => q()); enc.destruir(); fases.destruir(); grafica.destruir(); tuberia.destruir(); desl.destruir();
       cerrarPantallaCompleta(); regreso.detener();
       if (modalConfirmar) cerrarModales();
     },

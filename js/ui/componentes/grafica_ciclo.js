@@ -369,6 +369,8 @@ export function crearGraficaCiclo({ pantallaCompleta = false, alPantallaCompleta
   }
   return {
     el, extra, fijar, restablecerAhora,
+    /** Cambia el título por un nodo (selector Gráfica | Tubería); null lo devuelve. */
+    fijarTitulo(nodo) { if (nodo) titulo.replaceChildren(nodo); else titulo.textContent = t('ciclo.grafica'); },
     destruir() { clearTimeout(tOcultar); clearTimeout(tRest); cancelAnimationFrame(rafTrans); cancelAnimationFrame(rafPint); quitarObs(); },
   };
 }
