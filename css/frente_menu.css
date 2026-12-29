@@ -395,13 +395,24 @@ html[data-orient="h"] .vm-zona .mn-nav-periodo { flex: 1 1 18rem; }
 .mn-casilla { width: 1.6rem; height: 1.6rem; border-radius: 6px; border: 3px solid var(--c-borde-divisor); background: var(--c-fondo-tarjeta);
   display: flex; align-items: center; justify-content: center; font: 700 1rem/1 var(--familia); color: var(--c-texto-sobre-accion); }
 .mn-casilla.marcada { background: var(--c-accion-primario); border-color: var(--c-accion-primario); }
-/* celular vertical: la hora va debajo de la fecha y la columna Hora desaparece */
+/* celular vertical: filas de dos líneas (n.º | programa / fecha y hora · resultado) para no partir palabras */
 html[data-tam="s"][data-orient="v"] .mn-lc-c.c2 { display: none; }
-html[data-tam="s"][data-orient="v"] .mn-lc-hora-sub { display: block; }
-html[data-tam="s"][data-orient="v"] .mn-lc-rejilla { grid-template-columns: 12fr 26fr 36fr 26fr; column-gap: var(--e-2); }
-html[data-tam="s"][data-orient="v"] .mn-lista-ciclos.seleccionable .mn-lc-rejilla { grid-template-columns: 12fr 26fr 36fr 26fr 1rem; }
-html[data-tam="s"][data-orient="v"] .mn-lista-ciclos.marcable .mn-lc-rejilla { grid-template-columns: 44px 12fr 26fr 36fr 26fr; }
-html[data-tam="s"][data-orient="v"] .mn-lista-ciclos.marcable.seleccionable .mn-lc-rejilla { grid-template-columns: 44px 12fr 26fr 36fr 26fr 1rem; }
+html[data-tam="s"][data-orient="v"] .mn-lc-hora-sub { display: block; font-size: inherit; }
+html[data-tam="s"][data-orient="v"] .mn-lista-ciclos .mn-lc-rejilla { grid-template-columns: 2.6rem minmax(0, 1fr) auto; column-gap: var(--e-2); row-gap: 2px; }
+html[data-tam="s"][data-orient="v"] .mn-lista-ciclos.seleccionable .mn-lc-rejilla { grid-template-columns: 2.6rem minmax(0, 1fr) auto 1rem; }
+html[data-tam="s"][data-orient="v"] .mn-lista-ciclos.marcable .mn-lc-rejilla { grid-template-columns: 44px 2.6rem minmax(0, 1fr) auto; }
+html[data-tam="s"][data-orient="v"] .mn-lista-ciclos.marcable.seleccionable .mn-lc-rejilla { grid-template-columns: 44px 2.6rem minmax(0, 1fr) auto 1rem; }
+html[data-tam="s"][data-orient="v"] .mn-lista-ciclos .mn-lc-fila { grid-template-areas: "num prog prog" "num fecha res"; }
+html[data-tam="s"][data-orient="v"] .mn-lista-ciclos.seleccionable .mn-lc-fila { grid-template-areas: "num prog prog chev" "num fecha res chev"; }
+html[data-tam="s"][data-orient="v"] .mn-lista-ciclos.marcable .mn-lc-fila { grid-template-areas: "caja num prog prog" "caja num fecha res"; }
+html[data-tam="s"][data-orient="v"] .mn-lista-ciclos.marcable.seleccionable .mn-lc-fila { grid-template-areas: "caja num prog prog chev" "caja num fecha res chev"; }
+html[data-tam="s"][data-orient="v"] .mn-lc-fila > .mn-casilla-zona { grid-area: caja; }
+html[data-tam="s"][data-orient="v"] .mn-lc-fila > .c0 { grid-area: num; }
+html[data-tam="s"][data-orient="v"] .mn-lc-fila > .c3 { grid-area: prog; }
+html[data-tam="s"][data-orient="v"] .mn-lc-fila > .c1 { grid-area: fecha; flex-direction: row; flex-wrap: wrap; column-gap: 0.5em; color: var(--c-texto-secundario); }
+html[data-tam="s"][data-orient="v"] .mn-lc-fila > .c4 { grid-area: res; text-align: right; }
+html[data-tam="s"][data-orient="v"] .mn-lc-fila > .mn-lc-chev { grid-area: chev; }
+html[data-tam="s"][data-orient="v"] .mn-lc-cab > .c1 { display: none; }
 html[data-tam="s"] .mn-lc-fila { font-size: var(--t-s); }
 
 .mn-vista-detalle { gap: var(--e-3); }

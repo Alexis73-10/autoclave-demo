@@ -1,7 +1,7 @@
 // GENERADO por herramientas/generar_sw.py — no editar a mano.
 // Service worker cache-first: precachea todos los archivos al instalar; la demo funciona
 // completa sin red después de abrirla una vez con internet.
-const VERSION = '1.2.3';
+const VERSION = '1.3.0';
 const CACHE = 'autoclave-demo-' + VERSION;
 const ARCHIVOS = [
   './',
@@ -134,6 +134,7 @@ const ARCHIVOS = [
   './assets/pwa/icono-maskable-512.png',
   './css/base.css',
   './css/componentes.css',
+  './css/diagrama_tuberia.css',
   './css/frente_ciclo.css',
   './css/frente_menu.css',
   './css/frente_opciones.css',
@@ -180,6 +181,7 @@ const ARCHIVOS = [
   './js/ui/componentes/deslizador.js',
   './js/ui/componentes/desplegable.js',
   './js/ui/componentes/detalle_ciclo.js',
+  './js/ui/componentes/diagrama_tuberia.js',
   './js/ui/componentes/dialogo_confirmacion.js',
   './js/ui/componentes/encabezado_menu.js',
   './js/ui/componentes/fila_interruptor.js',

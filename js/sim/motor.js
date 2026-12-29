@@ -327,6 +327,12 @@ function motivosReposo(m) {
   return out;
 }
 
+/** Presión simulada del empaque (kPa): sellado con la puerta cerrada, liberado si no, baja con PUE-10. */
+function presionEmpaque(n, ahora) {
+  const base = falloPuerta[n] === 'PUE-10' ? 140 : puertas[n] === 'CERRADA' ? 317 + n : 26 + n;
+  return base + Math.sin(ahora / 2700 + n) * 0.8;
+}
+
 function construirEstado(ahora) {
   const m = corrida ? corrida.m : (mOff || medirReposo());
   const o = planta.out;
@@ -355,7 +361,8 @@ function construirEstado(ahora) {
   return Object.freeze({
     maquina, listo, programaId, velocidad: corrida ? velCiclo : VEL_REPOSO * velParam, ahora,
     puertas: { ...puertas }, numPuertas: 2,
-    sensores: { temp_camara: m.tc, temp_ref: m.tr, temp_drenaje: m.td, pres_camara: m.pc, pres_chaqueta: m.pj, temp_2_camara: m.t2 },
+    sensores: { temp_camara: m.tc, temp_ref: m.tr, temp_drenaje: m.td, pres_camara: m.pc, pres_chaqueta: m.pj, temp_2_camara: m.t2,
+      pres_empaque_1: presionEmpaque(1, ahora), pres_empaque_2: presionEmpaque(2, ahora) },
     salidas, entradas,
     camaraSegura, noAbrirMotivo: camaraSegura ? null : textoMotivoCamara(motivos[0]),
     alarmas: alarmas.map(vistaAlarma),
