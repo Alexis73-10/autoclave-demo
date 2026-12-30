@@ -228,7 +228,7 @@ export function controlReposo(pl, ctx) {
   const P = pl.P;
   if (P > atm + EQUIPO.rangoAtm) { o.aire_admosferico_camara = false; o.descompresion_rapida = true; }
   else o.aire_admosferico_camara = cerradas || P < atm - EQUIPO.rangoAtm;
-  o.agua_intercambiador = pl.Td > 60;
+  o.agua_intercambiador = pl.Td > TEMP_SEGURA_DRENAJE;
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════
@@ -243,6 +243,7 @@ export const FASE_UI = Object.fromEntries(Object.entries(FASE_BACKEND).map(([u, 
 // cycle_logger._FASE_A_CODIGO
 const CODIGO_FASE = { PRECALENTAMIENTO: 'PH', PRE_VACIO: 'PV', CALENTAMIENTO: 'H', ESTERILIZACION: 'S',
   COMPLETADO: 'E', CANCELADO: 'F', FALLO: 'F', EMERGENCIA: 'F' };
+const TEMP_SEGURA_DRENAJE = 70;   // °C, valor de fábrica
 export const TOPE_FRACCION_ACTIVA = 0.90;
 const EXTENSION_S = 300;   // progreso_ciclo.EXTENSION_MIN
 
@@ -408,6 +409,10 @@ export class Corrida {
     const bloq = !this.paro && !(this.t < this.sinEnergiaHasta) && !this.entrega.entregada;
     o.bloqueo_puerta_1 = bloq; o.bloqueo_puerta_2 = bloq;
     o.agua_bomba = o.bomba_vacio;
+    // Agua del intercambiador: la pide el vacío de la cámara O el drenaje caliente, como en el equipo.
+    // Con el paro o sin energía no abre.
+    const apagado = !!this.paro || this.t < this.sinEnergiaHasta;
+    o.agua_intercambiador = !apagado && (o.vacio_camara || this.pl.Td > TEMP_SEGURA_DRENAJE);
   }
 
   _acumularF0(m, dt) {
