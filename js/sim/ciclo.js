@@ -100,6 +100,13 @@ export class Planta {
 
   get P() { return this.paire + this.pv; }
 
+  // Drenaje caliente: abre de inmediato y cierra tras 3 lecturas seguidas en el límite o menos
+  pideAguaDrenaje() {
+    if (this.Td > TEMP_SEGURA_DRENAJE) { this.pideAgua = true; this.lecturasFrias = 0; }
+    else if (this.pideAgua && ++this.lecturasFrias >= 3) this.pideAgua = false;
+    return !!this.pideAgua;
+  }
+
   _retirar(q) {
     const P = this.P;
     if (P <= 0 || q <= 0) return;
@@ -185,10 +192,14 @@ export class Planta {
       const frio = o.agua_chaqueta ? T_AGUA : tPared;
       this.Tref += (frio + PESO_LIQ * (this.T - frio) - this.Tref) * dt / TAU_REF_FRIO;
     }
-    // Drenaje
-    const tdObj = (o.descompresion_rapida || o.descompresion_lenta) && this.P > atm + 5
-      ? Math.min(this.T, 100) - 4 : clamp(this.T * 0.6, 30, 55);
-    this.Td += (tdObj - this.Td) * dt / 60;
+    // Drenaje 2 (sin contacto con la carga, el de la sonda): lo calienta solo la descarga de la
+    // chaqueta y lo enfría el agua del intercambiador. La cámara descarga al drenaje 1.
+    const desc = o.descompresion_chaqueta ? clamp((this.Pj - atm) / 40, 0, 1) : 0;
+    const agua = o.agua_intercambiador;
+    const salidaAgua = o.vacio_camara && this.pv > 1 ? T_AGUA + 10 : T_AGUA;   // sale tibia si enfría vapor
+    const cal = desc / 12, enf = agua ? 1 / 15 : 0, amb = 1 / 400;
+    const tdObj = (cal * 95 + enf * salidaAgua + amb * 28) / (cal + enf + amb);
+    this.Td += (tdObj - this.Td) * (1 - Math.exp(-(cal + enf + amb) * dt));
 
     // Chaqueta
     if (o.vapor_chaqueta && vapor) this.Pj += G_CHAQUETA * clamp((EQUIPO.suministroVapor - this.Pj) / 40, 0, 1) * dt;
@@ -228,7 +239,7 @@ export function controlReposo(pl, ctx) {
   const P = pl.P;
   if (P > atm + EQUIPO.rangoAtm) { o.aire_admosferico_camara = false; o.descompresion_rapida = true; }
   else o.aire_admosferico_camara = cerradas || P < atm - EQUIPO.rangoAtm;
-  o.agua_intercambiador = pl.Td > TEMP_SEGURA_DRENAJE;
+  o.agua_intercambiador = pl.pideAguaDrenaje();
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════
@@ -412,7 +423,8 @@ export class Corrida {
     // Agua del intercambiador: la pide el vacío de la cámara O el drenaje caliente, como en el equipo.
     // Con el paro o sin energía no abre.
     const apagado = !!this.paro || this.t < this.sinEnergiaHasta;
-    o.agua_intercambiador = !apagado && (o.vacio_camara || this.pl.Td > TEMP_SEGURA_DRENAJE);
+    const pideDrenaje = this.pl.pideAguaDrenaje();
+    o.agua_intercambiador = !apagado && (pideDrenaje || o.vacio_camara);
   }
 
   _acumularF0(m, dt) {
